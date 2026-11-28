@@ -5,3 +5,7 @@ packages:
 
 # Exact versions only.
 saveExact: true
+
+# The Copilot SDK pulls in koffi, which has an install script. Its prebuilt platform packages are used, so no script runs.
+allowBuilds:
+  koffi: false
