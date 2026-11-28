@@ -16,7 +16,12 @@ async function main(): Promise<void> {
   const verb = process.argv[2];
   if (verb !== 'run' && verb !== 'status')
     throw new CopilotError('Use geldar-copilot status or run.');
-  const config = readConfig(process.env);
+  // The launcher's login check runs status with no model setting: only the credential matters there.
+  const config = readConfig(
+    verb === 'status'
+      ? { ...process.env, GELDAR_RUN_MODEL: process.env.GELDAR_RUN_MODEL ?? 'status' }
+      : process.env,
+  );
   const secrets = readSecrets(config);
   if (verb === 'status') {
     process.stdout.write(`The ${config.provider} credential is present.\n`);
