@@ -7,7 +7,11 @@ describe('mcp_port case table (shape)', () => {
   it('has rows with base, port, url as text and ok as a boolean', () => {
     expect(portCases.length).toBeGreaterThan(0);
     for (const row of portCases) {
-      expect(Object.keys(row).sort()).toEqual(['base', 'ok', 'port', 'url']);
+      expect(
+        Object.keys(row)
+          .filter((k) => k !== 'shard' && k !== 'shardBase')
+          .sort(),
+      ).toEqual(['base', 'ok', 'port', 'url']);
       expect(typeof row.base).toBe('string');
       expect(typeof row.port).toBe('string');
       expect(typeof row.url).toBe('string');
@@ -16,7 +20,9 @@ describe('mcp_port case table (shape)', () => {
   });
 
   it('has no duplicate rows', () => {
-    const keys = portCases.map((r) => JSON.stringify([r.base, r.port, r.url]));
+    const keys = portCases.map((r) =>
+      JSON.stringify([r.base, r.port, r.url, r.shard, r.shardBase]),
+    );
     expect(new Set(keys).size).toBe(keys.length);
   });
 });

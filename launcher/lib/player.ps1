@@ -90,7 +90,8 @@ function Test-PrivateHost([string]$Name) {
 # A DNS name whose last label holds a letter (so dotted quads, 127.1 and 2130706433 are refused);
 # the host must also equal that of mcp_base in world.conf (SC-80); a port, if any, is 80, 443 or
 # the owner-set world port (Test-WorldPort).
-function Test-McpUrl([string]$Url, [switch]$Base) {
+# An optional Shard with an mcp_base_<shard> key in world.conf binds the URL to that base instead.
+function Test-McpUrl([string]$Url, [switch]$Base, [string]$Shard = '') {
   if (-not [regex]::IsMatch($Url, '^https?://[^/@ ]+/[A-Za-z0-9._~/-]*\z')) { return $false }
   $auth = $Url.Substring($Url.IndexOf('://') + 3)
   $auth = $auth.Substring(0, $auth.IndexOf('/'))
@@ -107,7 +108,7 @@ function Test-McpUrl([string]$Url, [switch]$Base) {
   if (-not (Test-HostLabel $hostName)) { return $false }
   # SC-80: -Base is for new's own base address, which is not yet a player URL.
   if ($Base -and ($port -eq '' -or $port -ceq '80' -or $port -ceq '443')) { return $true }
-  return (Test-WorldPort $Url $hostName $port)
+  return (Test-WorldPort $Url $hostName $port $Shard)
 }
 
 # The last label holds a letter (so dotted quads, 127.1 and 2130706433 are refused).
@@ -118,11 +119,18 @@ function Test-HostLabel([string]$HostName) {
 # SC-80: on every port the URL must have the scheme and host of mcp_base; a port other than 80 and
 # 443 must also equal the owner-set mcp_port of world.conf. Fails closed: no reader, no readable
 # file, no mcp_base, no port.
-function Test-WorldPort([string]$Url, [string]$HostName, [string]$Port) {
+# A shard with a non-blank mcp_base_<shard> key is bound to that base alone; blank or absent means
+# mcp_base; a bad non-blank key matches nothing.
+function Test-WorldPort([string]$Url, [string]$HostName, [string]$Port, [string]$Shard = '') {
   if (-not (Get-Command Get-WorldConf -CommandType Function -ErrorAction SilentlyContinue)) { return $false }
   try {
     $want = [string](Get-WorldConf 'mcp_port')
-    $base = [string](Get-WorldConf 'mcp_base')
+    $base = ''
+    if ($Shard -ne '') {
+      if (-not [regex]::IsMatch($Shard, '^[a-z0-9-]+\z')) { return $false }
+      $base = [string](Get-WorldConf "mcp_base_$Shard")
+    }
+    if (-not $base) { $base = [string](Get-WorldConf 'mcp_base') }
   } catch { return $false }
   if ($Port -ne '' -and $Port -cne '80' -and $Port -cne '443') {
     if (-not [regex]::IsMatch($want, '^[1-9][0-9]{3,4}\z')) { return $false }
@@ -172,7 +180,7 @@ function Read-Player([string]$Id, [string]$Rev = 'HEAD') {
   if (-not [regex]::IsMatch($v['shard'], '^$|^[a-z][a-z0-9-]{0,30}\z')) { Fail-PlayerJson $Id 'shard' }
   $semver = '^$|^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?\z'
   if (-not [regex]::IsMatch($v['kit_version'], $semver)) { Fail-PlayerJson $Id 'kit_version' }
-  if (-not (Test-McpUrl $v['mcp_url'])) { Fail-PlayerJson $Id 'mcp_url' }
+  if (-not (Test-McpUrl $v['mcp_url'] -Shard $v['shard'])) { Fail-PlayerJson $Id 'mcp_url' }
   switch -CaseSensitive ($v['harness']) {
     'claude' { }
     'chatgpt' { }

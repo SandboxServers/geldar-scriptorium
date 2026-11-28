@@ -63,7 +63,9 @@ private_host() {
 
 # Is the host part of an mcp_url acceptable: a DNS name whose last label holds a letter, so
 # IP forms (dotted quads, 127.1, 2130706433) are refused. The host must also equal that of
-# mcp_base in world.conf (SC-80); a port, if any, is 80, 443 or the owner-set mcp_port.
+# mcp_base in world.conf (SC-80), or that of mcp_base_<shard> when the optional second argument
+# names a shard that has one; a port, if any, is 80, 443 or the owner-set mcp_port.
+# The second argument "base" is new's own base address (see below); the shard is the third.
 valid_mcp_url() {
   local url=$1 re='^https?://[^/@ ]+/[A-Za-z0-9._~/-]*$' auth host port="" hre='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
   [[ $url =~ $re ]] || return 1
@@ -91,15 +93,17 @@ valid_mcp_url() {
       '' | 80 | 443) return 0 ;;
     esac
   fi
-  mcp_port_ok "$url" "$host" "$port" || return 1
+  mcp_port_ok "$url" "$host" "$port" "${3-}" || return 1
   return 0
 }
 
 # SC-76, SC-80: on every port the URL's scheme and host must equal those of mcp_base in the
 # launcher's own world.conf; a port other than 80 and 443 must also equal the owner-set mcp_port.
-# Fails closed: no reader, no mcp_base, no match, no port.
+# A shard with a non-empty mcp_base_<shard> key is bound to that base alone (never to mcp_base);
+# a blank or absent key means the default mcp_base. A bad non-blank key matches nothing.
+# Fails closed: no reader, no base, no match, no port.
 mcp_port_ok() {
-  local url=$1 host=$2 port=$3 LC_ALL=C cfg base hre='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' bre='^(https?)://([^/@:?#[:space:]]+)(:[0-9]+)?$' bhost
+  local url=$1 host=$2 port=$3 shard=${4-} LC_ALL=C cfg base hre='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' bre='^(https?)://([^/@:?#[:space:]]+)(:[0-9]+)?$' bhost
   type world_conf > /dev/null 2>&1 || return 1
   case $port in
     '' | 80 | 443) ;;
@@ -112,7 +116,13 @@ mcp_port_ok() {
       [ "$port" = "$cfg" ] || return 1
       ;;
   esac
-  base=$(world_conf mcp_base)
+  base=
+  case $shard in
+    '') ;;
+    *[!a-z0-9-]*) return 1 ;;
+    *) base=$(world_conf "mcp_base_$shard") ;;
+  esac
+  [ -n "$base" ] || base=$(world_conf mcp_base)
   [[ $base =~ $bre ]] || return 1
   [ "${url%%://*}" = "${BASH_REMATCH[1]}" ] || return 1
   bhost=${BASH_REMATCH[2]}
@@ -154,7 +164,7 @@ TEXT
   [[ $PLV_shard =~ $re ]] || pj_fail "$id" 'shard'
   re='^$|^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
   [[ $PLV_kit_version =~ $re ]] || pj_fail "$id" 'kit_version'
-  valid_mcp_url "$PLV_mcp_url" || pj_fail "$id" 'mcp_url'
+  valid_mcp_url "$PLV_mcp_url" "" "$PLV_shard" || pj_fail "$id" 'mcp_url'
   case $PLV_harness in
     claude) ;;
     chatgpt) ;;

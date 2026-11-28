@@ -398,7 +398,9 @@ function Copy-TemplateInto([string]$Url, [string]$Tag, [string]$Clone) {
     if (-not (Test-BaseUrl $mock)) { Die 1 bad_url }
     $base = $mock
   } else {
-    $base = Get-WorldConf 'mcp_base'
+    # A shard with a non-blank mcp_base_<shard> key uses that base; blank or absent means mcp_base.
+    $base = Get-WorldConf "mcp_base_$shard"
+    if (-not $base) { $base = Get-WorldConf 'mcp_base' }
     if (-not $base) { Die 1 no_world }
     if (-not (Test-BaseUrl $base)) { Die 1 bad_url }
   }

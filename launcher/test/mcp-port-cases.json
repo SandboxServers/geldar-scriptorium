@@ -5,9 +5,24 @@
     "url": "https://world.example.com:443/p/x",
     "ok": true
   },
-  { "base": "http://world.test", "port": "", "url": "http://world.test:80/p/x", "ok": true },
-  { "base": "", "port": "", "url": "https://world.example.com:443/p/x", "ok": false },
-  { "base": "", "port": "", "url": "http://world.test/p/x", "ok": false },
+  {
+    "base": "http://world.test",
+    "port": "",
+    "url": "http://world.test:80/p/x",
+    "ok": true
+  },
+  {
+    "base": "",
+    "port": "",
+    "url": "https://world.example.com:443/p/x",
+    "ok": false
+  },
+  {
+    "base": "",
+    "port": "",
+    "url": "http://world.test/p/x",
+    "ok": false
+  },
   {
     "base": "https://world.example.com",
     "port": "",
@@ -32,7 +47,12 @@
     "url": "http://world.example.com:80/p/x",
     "ok": false
   },
-  { "base": "", "port": "", "url": "https://world.example.com:18443/p/x", "ok": false },
+  {
+    "base": "",
+    "port": "",
+    "url": "https://world.example.com:18443/p/x",
+    "ok": false
+  },
   {
     "base": "https://world.example.com:18443",
     "port": "18443",
@@ -131,7 +151,7 @@
   },
   {
     "base": "https://world.example.com:18443",
-    "port": "١٨٤٤٣",
+    "port": "\u0661\u0668\u0664\u0664\u0663",
     "url": "https://world.example.com:18443/p/x",
     "ok": false
   },
@@ -224,5 +244,297 @@
     "port": "18443",
     "url": "https://world.example.com:+18443/p/x",
     "ok": false
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": true,
+    "shard": ""
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": ""
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": true,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": true,
+    "shard": "other"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "other"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com:8443/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com:443/p/x",
+    "ok": true,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "18443",
+    "url": "https://mcp.nf.geldar.example.com:18443/p/x",
+    "ok": true,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com:18443"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "18443",
+    "url": "https://mcp.nf.geldar.example.com:8443/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com:18443"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "http://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://127.0.0.1/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://127.0.0.1"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://127.0.0.1"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://127.0.0.1"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://localhost/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://localhost"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://localhost"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://localhost"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://nf.internal/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://nf.internal"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://nf.internal"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://nf.internal"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://nf.local/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://nf.local"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://nf.local"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://nf.local"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://10.0.0.5/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://10.0.0.5"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://10.0.0.5"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://10.0.0.5"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://host.docker.internal/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://host.docker.internal"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://host.docker.internal"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://host.docker.internal"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": true,
+    "shard": "nf",
+    "shardBase": ""
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": ""
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "garbage"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "garbage"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com/path"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com/path"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "  "
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": " "
   }
 ]

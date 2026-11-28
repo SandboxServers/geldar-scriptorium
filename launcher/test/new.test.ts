@@ -213,6 +213,32 @@ describe.each(forGroup('new'))('new ($name)', (l) => {
     expect(s.ghCalls().find((c) => c[1] === 'create')).toContain('--public');
   });
 
+  it('9b. --shard uses mcp_base_<shard> when set; blank or invalid falls back or refuses', () => {
+    const conf = (nf: string) =>
+      `mcp_base=https://world.test
+mcp_base_nf=${nf}
+private_only_shards=
+`;
+    const url = (s: ReturnType<typeof setupWorld>) =>
+      JSON.parse(readFileSync(join(clonePath(s), 'player.json'), 'utf8')).mcp_url;
+    const a = setupWorld(conf('https://nf.world.test'));
+    const ra = newRun(l, a, [ID, '--shard', 'nf', '--public']);
+    expect(ra.status, ra.stderr).toBe(0);
+    expect(url(a)).toBe(`https://nf.world.test/p/${ID}`);
+    const b = setupWorld(conf('https://nf.world.test'));
+    expect(newRun(l, b, [ID, '--shard', 'other', '--public']).status).toBe(0);
+    expect(url(b)).toBe(`https://world.test/p/${ID}`);
+    const c = setupWorld(conf(''));
+    expect(newRun(l, c, [ID, '--shard', 'nf', '--public']).status).toBe(0);
+    expect(url(c)).toBe(`https://world.test/p/${ID}`);
+    for (const bad of ['https://127.0.0.1', 'https://nf.internal', 'https://localhost', 'junk']) {
+      const d = setupWorld(conf(bad));
+      const rd = newRun(l, d, [ID, '--shard', 'nf', '--public']);
+      expect(rd.status, bad).toBe(1);
+      expect(existsSync(join(d.w.players, `player-${ID}`))).toBe(false);
+    }
+  });
+
   it('17. without --repo, new still calls gh repo create and never views a repository', () => {
     const s = setupWorld();
     const r = newRun(l, s, [ID, '--mock', MOCK]);

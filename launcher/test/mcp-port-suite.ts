@@ -10,6 +10,9 @@ export interface PortCase {
   port: string;
   url: string;
   ok: boolean;
+  // Optional: the player's shard, and the value of mcp_base_<shard> (absent: no such key).
+  shard?: string;
+  shardBase?: string;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,7 +25,10 @@ export const portCases = JSON.parse(
 function makeShare(c: PortCase): string {
   const dir = mkdtempSync(join(tmpdir(), 'geldar-mcp-port-'));
   mkdirSync(join(dir, 'config'));
-  writeFileSync(join(dir, 'config', 'world.conf'), `mcp_base=${c.base}\nmcp_port=${c.port}\n`);
+  writeFileSync(
+    join(dir, 'config', 'world.conf'),
+    `mcp_base=${c.base}\nmcp_port=${c.port}\n${c.shard !== undefined && c.shardBase !== undefined ? `mcp_base_${c.shard}=${c.shardBase}\n` : ''}`,
+  );
   return dir;
 }
 
@@ -38,6 +44,14 @@ const shippedRows: [string, 'ok' | 'no'][] = [
   ['https://geldar.sandboxservers.games/p/ag-jason-01', 'no'],
   ['https://other.sandboxservers.games/p/ag-jason-01', 'no'],
   ['http://mcp.geldar.sandboxservers.games/p/ag-jason-01', 'no'],
+  ['https://mcp.neoforge.geldar.sandboxservers.games/p/ag-jason-01', 'no'],
+];
+// With shard nf the host must be the nf one; with no shard it must not be.
+const shippedNf: [string, string, 'ok' | 'no'][] = [
+  ['nf', 'https://mcp.neoforge.geldar.sandboxservers.games/p/ag-jason-01', 'ok'],
+  ['nf', 'https://mcp.geldar.sandboxservers.games/p/ag-jason-01', 'no'],
+  ['', 'https://mcp.neoforge.geldar.sandboxservers.games/p/ag-jason-01', 'no'],
+  ['other', 'https://mcp.geldar.sandboxservers.games/p/ag-jason-01', 'ok'],
 ];
 
 // The value of a key in world.conf text, read as the launcher reads it: key=value lines only.
@@ -55,27 +69,32 @@ export function mcpPortSuite(launcher: Launcher): void {
     it('agrees with the shared table on every row', () => {
       const dirs = portCases.map(makeShare);
       try {
-        let r: ReturnType<typeof runLib>;
-        if (launcher.name === 'bash') {
-          const lib = bashPath(join(repoRoot, 'launcher', 'lib', 'player.sh'));
-          const rows = portCases.map(
-            (c, i) =>
-              `export GELDAR_SHARE='${bashPath(dirs[i])}'; if valid_mcp_url '${c.url}'; then echo ok; else echo no; fi`,
-          );
-          r = runLib(launcher, { bash: `. '${lib}'; ${rows.join('; ')}`, pwsh: '' });
-        } else {
-          const lib = quote(join(repoRoot, 'launcher', 'lib', 'player.ps1'));
-          const rows = portCases.map(
-            (c, i) =>
-              `$env:GELDAR_SHARE = '${quote(dirs[i])}'; if (Test-McpUrl '${quote(c.url)}') { 'ok' } else { 'no' }`,
-          );
-          r = runLib(launcher, { bash: '', pwsh: `. '${lib}'; ${rows.join('; ')}` });
+        // Chunks keep each command line under the Windows limit.
+        const got: string[] = [];
+        for (let at = 0; at < portCases.length; at += 20) {
+          const idx = portCases.slice(at, at + 20).map((_, k) => at + k);
+          let r: ReturnType<typeof runLib>;
+          if (launcher.name === 'bash') {
+            const lib = bashPath(join(repoRoot, 'launcher', 'lib', 'player.sh'));
+            const rows = idx.map(
+              (i) =>
+                `export GELDAR_SHARE='${bashPath(dirs[i])}'; if valid_mcp_url '${portCases[i].url}' '' '${portCases[i].shard ?? ''}'; then echo ok; else echo no; fi`,
+            );
+            r = runLib(launcher, { bash: `. '${lib}'; ${rows.join('; ')}`, pwsh: '' });
+          } else {
+            const lib = quote(join(repoRoot, 'launcher', 'lib', 'player.ps1'));
+            const rows = idx.map(
+              (i) =>
+                `$env:GELDAR_SHARE = '${quote(dirs[i])}'; if (Test-McpUrl '${quote(portCases[i].url)}' -Shard '${portCases[i].shard ?? ''}') { 'ok' } else { 'no' }`,
+            );
+            r = runLib(launcher, { bash: '', pwsh: `. '${lib}'; ${rows.join('; ')}` });
+          }
+          expect(r.status, r.stderr).toBe(0);
+          got.push(...r.stdout.split(/\r?\n/).filter(Boolean));
         }
-        expect(r.status, r.stderr).toBe(0);
-        const got = r.stdout.split(/\r?\n/).filter(Boolean);
         const lines = portCases.map(
           (c, i) =>
-            `${c.base} ${c.port} ${c.url} -> ${got[i]}${got[i] === (c.ok ? 'ok' : 'no') ? '' : ' MISMATCH'}`,
+            `${c.base} ${c.port} ${c.shard ?? ''} ${c.shardBase ?? ''} ${c.url} -> ${got[i]}${got[i] === (c.ok ? 'ok' : 'no') ? '' : ' MISMATCH'}`,
         );
         expect(got.length).toBe(portCases.length);
         expect(lines.filter((l) => l.endsWith('MISMATCH'))).toEqual([]);
@@ -88,6 +107,9 @@ export function mcpPortSuite(launcher: Launcher): void {
       const text = readFileSync(shippedConf, 'utf8');
       expect(new URL(confValue(text, 'mcp_base')).hostname).toBe('mcp.geldar.sandboxservers.games');
       expect(confValue(text, 'mcp_port')).toBe('');
+      expect(confValue(text, 'mcp_base_nf')).toBe(
+        'https://mcp.neoforge.geldar.sandboxservers.games',
+      );
       const dir = mkdtempSync(join(tmpdir(), 'geldar-mcp-shipped-'));
       try {
         mkdirSync(join(dir, 'config'));
@@ -95,27 +117,30 @@ export function mcpPortSuite(launcher: Launcher): void {
         let r: ReturnType<typeof runLib>;
         if (launcher.name === 'bash') {
           const lib = bashPath(join(repoRoot, 'launcher', 'lib', 'player.sh'));
-          const rows = shippedRows.map(
-            ([u]) => `if valid_mcp_url '${u}'; then echo ok; else echo no; fi`,
-          );
+          const rows = [
+            ...shippedRows.map(([u]): [string, string] => ['', u]),
+            ...shippedNf.map(([s, u]): [string, string] => [s, u]),
+          ].map(([s, u]) => `if valid_mcp_url '${u}' '' '${s}'; then echo ok; else echo no; fi`);
           r = runLib(launcher, {
             bash: `export GELDAR_SHARE='${bashPath(dir)}'; . '${lib}'; ${rows.join('; ')}`,
             pwsh: '',
           });
         } else {
           const lib = quote(join(repoRoot, 'launcher', 'lib', 'player.ps1'));
-          const rows = shippedRows.map(
-            ([u]) => `if (Test-McpUrl '${quote(u)}') { 'ok' } else { 'no' }`,
-          );
+          const rows = [
+            ...shippedRows.map(([u]): [string, string] => ['', u]),
+            ...shippedNf.map(([s, u]): [string, string] => [s, u]),
+          ].map(([s, u]) => `if (Test-McpUrl '${quote(u)}' -Shard '${s}') { 'ok' } else { 'no' }`);
           r = runLib(launcher, {
             bash: '',
             pwsh: `$env:GELDAR_SHARE = '${quote(dir)}'; . '${lib}'; ${rows.join('; ')}`,
           });
         }
         expect(r.status, r.stderr).toBe(0);
-        expect(r.stdout.split(/\r?\n/).filter(Boolean)).toEqual(
-          shippedRows.map(([, want]) => want),
-        );
+        expect(r.stdout.split(/\r?\n/).filter(Boolean)).toEqual([
+          ...shippedRows.map(([, want]) => want),
+          ...shippedNf.map(([, , want]) => want),
+        ]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

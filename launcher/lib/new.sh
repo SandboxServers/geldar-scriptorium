@@ -433,7 +433,9 @@ verb_new() {
     valid_base_url "$mock" || die 1 bad_url
     base=$mock
   else
-    base=$(world_conf mcp_base)
+    # A shard with a non-blank mcp_base_<shard> key uses that base; blank or absent means mcp_base.
+    base=$(world_conf "mcp_base_$shard")
+    [ -n "$base" ] || base=$(world_conf mcp_base)
     [ -n "$base" ] || die 1 no_world
     valid_base_url "$base" || die 1 bad_url
   fi

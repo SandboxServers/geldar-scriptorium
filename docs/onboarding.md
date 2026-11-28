@@ -49,7 +49,7 @@ Start one player and watch a whole day before a second one. Acceptance on Window
 
 ## The world address and port
 
-`mcp_base` and `mcp_port` are kept set together, and the owner changes them together. A URL is accepted only when its scheme and host equal those of `mcp_base`, on every port. Then the port must be 80 or 443 (written out or left out), or the `mcp_port` value. Any other port, or any other host, is refused. That refusal is on purpose: a session never reaches a non-default port the owner did not set. The messages and their fixes are in the [troubleshooting guide](troubleshooting.md#the-world-address-and-port).
+`mcp_base` and `mcp_port` are kept set together, and the owner changes them together. A URL is accepted only when its scheme and host equal those of `mcp_base`, on every port. The one exception is a shard with its own optional `mcp_base_<shard>` key (shipped: `mcp_base_nf`): its players must use that base, and no other player may. Then the port must be 80 or 443 (written out or left out), or the `mcp_port` value. Any other port, or any other host, is refused. That refusal is on purpose: a session never reaches a non-default port the owner did not set. The messages and their fixes are in the [troubleshooting guide](troubleshooting.md#the-world-address-and-port).
 
 The proxy reaches the world on the URL's effective port only, and it always refuses CONNECT to port 80.
 
