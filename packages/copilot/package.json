@@ -1,0 +1,15 @@
+{
+  "name": "@geldar/scriptorium-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Subscription-backed and Foundry-backed Geldar minds driven by the GitHub Copilot SDK",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@geldar/scriptorium-path-rule": "workspace:*",
+    "@github/copilot-sdk": "1.0.28",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}
