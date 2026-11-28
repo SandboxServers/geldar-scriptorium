@@ -65,7 +65,7 @@ export function customTools(root: string): SdkTool<unknown>[] {
  * agents) is excluded, and the exclusion wins over the allow list.
  */
 export const TOOL_FILTER = {
-  availableTools: ['custom:*', ...SERVERS.map((s) => `mcp:${s}-*`)],
+  availableTools: ['custom:*', 'mcp:*'],
   excludedTools: ['builtin:*'],
 } as const;
 

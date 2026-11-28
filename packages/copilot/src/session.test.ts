@@ -26,7 +26,7 @@ describe('the Copilot session', () => {
       env,
       'You.',
     );
-    expect(cfg.availableTools).toEqual(['custom:*', 'mcp:world-*', 'mcp:memory-*', 'mcp:git-*']);
+    expect(cfg.availableTools).toEqual(['custom:*', 'mcp:*']);
     expect(cfg.excludedTools).toEqual(['builtin:*']);
     expect(TOOL_FILTER.excludedTools).toContain('builtin:*');
     expect(Object.keys(cfg.mcpServers ?? {}).sort()).toEqual(['git', 'memory', 'world']);
