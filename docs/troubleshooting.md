@@ -10,6 +10,9 @@ Every message geldar-play prints has a section below, named by its key in `launc
 | `created` | The player's repository was made. The message names the next command, `setup`. |
 | `created_seeded` | The player was made from the persona you gave. It is already born, so `setup` is not needed; the next command is `play`. |
 | `chatgpt_created` | The seeded ChatGPT player was made. Connect it with `chatgpt-login`, list its models with `chatgpt-models`, then select a model before `start`. |
+| `copilot_created` | The seeded GitHub Copilot player was made. Store its token with `copilot-login <id> --token-file <path>`, then set a model before `start`. |
+| `copilot_stored` | The GitHub Copilot token was written into this player's own volume. The token is never printed. |
+| `copilot_ready` | The GitHub Copilot token is present for this player. This is information, not a failure. |
 | `public_notice` | The player's repository is public, memory included. This is information, not a failure. |
 | `mock_note` | The player was made with --mock. A mock player plays only through the dev-world setting (GELDAR_DEV_MCP_URL) or a world.conf whose `mcp_base` is the mock's address. This is information, not a failure. |
 | `many_players` | More than three players were started together. Each one uses your plan's limits, so start with one and watch. |
@@ -798,3 +801,38 @@ What to do. Put the model server's base URL in `local/base-url` in the player's 
 What it means. This local player has no usable `context_tokens` setting in its committed `player.json`.
 Why it is safe. The persistent player was not started, and no default context size was assumed.
 What to do. Set `context_tokens` to the context size your model server serves, a whole number from 1024 to 2000000, and commit it.
+
+### copilot_no_login
+What it means. This player has no GitHub Copilot token stored, so it cannot start.
+Why it is safe. The persistent player was not started and nothing was sent anywhere.
+What to do. Run `geldar-play copilot-login <id> --token-file <path>` with a file that holds the token on one line, then retry `start`. Check it with `geldar-play copilot-status <id>`.
+
+### copilot_wrong_harness
+What it means. A GitHub Copilot command was used for a player whose committed harness is not `copilot`.
+Why it is safe. The launcher refuses before it touches any volume.
+What to do. Use the player's existing provider, or commit `"harness": "copilot"` in its `player.json` first.
+
+### copilot_failed
+What it means. The GitHub Copilot token could not be written into the player's volume.
+Why it is safe. The token file stays where you left it, and the throwaway container had no network.
+What to do. Check that Docker is running and the disk has room, then run `copilot-login` again.
+
+### copilot_token_file
+What it means. The token file was refused. The message names the reason: not a plain file, too large, or not one line of printable characters 20 to 400 long.
+Why it is safe. Nothing was changed and the token is never printed.
+What to do. Save only the token, on one line, in a plain file, and pass its path with `--token-file`.
+
+### copilot_persistent
+What it means. The GitHub Copilot provider was requested through a birth, single-day or host run command it does not support.
+Why it is safe. No Copilot mind is launched through the Claude-only session path.
+What to do. Use `start`, `stop` and `restart` for this player.
+
+### copilot_persona
+What it means. A new GitHub Copilot player was requested without a seeded persona.
+Why it is safe. The launcher stops before it creates anything.
+What to do. Supply `--persona-dir` with the player's identity and goals.
+
+### copilot_no_model
+What it means. No usable model has been selected for this GitHub Copilot player.
+Why it is safe. The persistent player was not started.
+What to do. Commit a model name as `declared_model` in `player.json`, or set `GELDAR_RUN_MODEL` before starting it.

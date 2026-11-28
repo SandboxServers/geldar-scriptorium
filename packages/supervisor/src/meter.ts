@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Settings } from './settings.ts';
 
 /** Tokens of one run: input is uncached input, cached is input read from the cache, output is generated. */
 export interface TokenUsage {
@@ -24,10 +25,10 @@ function count(value: unknown): number {
 /**
  * Reads the last `result` line of a session stream. Claude: input = input_tokens +
  * cache_creation_input_tokens, cached = cache_read_input_tokens, output = output_tokens. Owned loops
- * (chatgpt, local): the usage already is {input_tokens, cached_input_tokens, output_tokens} with input
+ * (chatgpt, local, copilot): the usage already is {input_tokens, cached_input_tokens, output_tokens} with input
  * uncached. Absent keys are 0. Returns zeros when there is no result line or the file is unreadable.
  */
-export function readTokenUsage(path: string, harness: 'claude' | 'chatgpt' | 'local'): TokenUsage {
+export function readTokenUsage(path: string, harness: Settings['harness']): TokenUsage {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');

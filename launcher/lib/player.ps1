@@ -176,6 +176,7 @@ function Read-Player([string]$Id, [string]$Rev = 'HEAD') {
   switch -CaseSensitive ($v['harness']) {
     'claude' { }
     'chatgpt' { }
+    'copilot' { }
     'local' { }
     'codex' { Die 1 harness_unsupported $Id }
     default { Fail-PlayerJson $Id 'harness' }
@@ -266,7 +267,7 @@ function Invoke-PlayerCompose([string]$Id, [string[]]$ComposeArgs) {
     GELDAR_WORLD_PORTS = "$d/pub/allowlist-world-ports.txt"
   }
   if ($script:PL_SECRET_MCP) { $set['GELDAR_MCP_TOKEN'] = $script:PL_SECRET_MCP }
-  if ($script:PL_HARNESS -ceq 'chatgpt' -and -not $env:GELDAR_RUN_MODEL) { $set['GELDAR_RUN_MODEL'] = $script:PL_MODEL }
+  if ($script:PL_HARNESS -cin @('chatgpt', 'copilot') -and -not $env:GELDAR_RUN_MODEL) { $set['GELDAR_RUN_MODEL'] = $script:PL_MODEL }
   if ($script:PL_SECRET_LOGIN) { $set['CLAUDE_CODE_OAUTH_TOKEN'] = $script:PL_SECRET_LOGIN }
   if ($script:PL_HARNESS -ceq 'local') {
     $set['GELDAR_LOCAL_BASE_URL'] = Get-LocalBaseUrl $Id
@@ -401,6 +402,11 @@ function Assert-PlayerReady([string]$Id) {
     if (-not $model) { $model = $script:PL_MODEL }
     if ($model -cnotmatch '^[A-Za-z0-9._:/-]+\z') { Die 1 chatgpt_no_model $Id }
     if (-not (Test-ChatGPTReady $Id)) { Die 1 chatgpt_no_login $Id }
+  } elseif ($script:PL_HARNESS -ceq 'copilot') {
+    $model = $env:GELDAR_RUN_MODEL
+    if (-not $model) { $model = $script:PL_MODEL }
+    if ($model -cnotmatch '^[A-Za-z0-9._:/-]+\z') { Die 1 copilot_no_model $Id }
+    if (-not (Test-CopilotReady $Id)) { Die 1 copilot_no_login $Id }
   } elseif ($script:PL_HARNESS -ceq 'local') {
     $model = $env:GELDAR_RUN_MODEL
     if (-not $model) { $model = $script:PL_MODEL }

@@ -11,6 +11,7 @@
 !packages/supervisor
 !packages/chatgpt
 !packages/local
+!packages/copilot
 !packages/psyche
 !packages/instinct
 !packages/mind-loop

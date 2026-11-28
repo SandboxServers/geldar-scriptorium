@@ -61,6 +61,7 @@ export function childEnv(
 export function wrapperLine(settings: Settings, tidy = false): string {
   if (settings.harness === 'chatgpt') return 'exec geldar-chatgpt run';
   if (settings.harness === 'local') return 'exec geldar-local run';
+  if (settings.harness === 'copilot') return 'exec geldar-copilot run';
   let line = `exec claude --autocompact 100000 --settings /etc/geldar/settings/${tidy ? 'tidy' : 'play'}.json`;
   line += ' -p "$(cat <&3)" --max-turns "$GELDAR_RUN_MAX_TURNS"';
   if (settings.model !== '') line += ' --model "$GELDAR_RUN_MODEL"';

@@ -1,0 +1,10 @@
+copilot_no_login	GitHub Copilot is not connected. Run: geldar-play copilot-login %s --token-file <path>
+copilot_wrong_harness	This player does not use GitHub Copilot. Set harness to copilot in the player's committed player.json first.
+copilot_failed	The GitHub Copilot token could not be stored. Check Docker and the player's volume, then retry.
+copilot_token_file	The token file was refused (%s). It must be one plain file holding one line of printable characters, 20 to 400 long. Nothing was changed.
+copilot_stored	The GitHub Copilot token for %s is stored. Next: choose a model, then start.
+copilot_ready	GitHub Copilot is connected for %s.
+copilot_persistent	GitHub Copilot uses persistent players. Use geldar-play start, stop and restart; seed the persona before starting.
+copilot_persona	New GitHub Copilot players need --persona-dir. Seed their identity and goals before starting.
+copilot_created	Created %s with its persona. Next: geldar-play copilot-login %s --token-file <path>, then set a model before start.
+copilot_no_model	Choose a model for %s: set declared_model in player.json and commit it (or set GELDAR_RUN_MODEL).

@@ -446,7 +446,7 @@ function Verb-run {
   $d = Get-PlayerDir $id
   Read-Player $id
   if ($script:PL_HARNESS -ceq 'local') { Die 1 local_persistent }
-  if ($script:PL_HARNESS -cne 'claude') { Die 1 chatgpt_persistent }
+  if ($script:PL_HARNESS -cne 'claude') { Die 1 (Get-HarnessPersistentKey) }
   $script:RUN_DIR = Join-Path $d 'run'
   if (Test-RunLink $script:RUN_DIR) { Die 1 bad_state_path }
   New-PrivateDir (Join-Path $d 'run')

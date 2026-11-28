@@ -62,7 +62,8 @@ export function writeSanityParams(
   const dir = join(settings.stateDir, 'instinct');
   const file = join(dir, 'sanity.json');
   const i = settings.instinct;
-  if (!i.enabled || !i.sanity || settings.harness === 'claude') return null;
+  if (!i.enabled || !i.sanity || settings.harness === 'claude' || settings.harness === 'copilot')
+    return null;
   const sheet = readSheetFile(dir, uid);
   const life = sanityLifeKey(env);
   if (sheet === null || life === null) {
