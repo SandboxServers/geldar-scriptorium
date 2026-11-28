@@ -25,10 +25,11 @@ describe('readTokenUsage', () => {
     expect(readTokenUsage(path, 'claude')).toEqual({ input: 15, cached: 100, output: 7 });
   });
 
-  it('reads an owned-loop result line (chatgpt, local) through unchanged', () => {
+  it('reads an owned-loop result line (chatgpt, local, copilot) through unchanged', () => {
     const path = session({ input_tokens: 50, cached_input_tokens: 40, output_tokens: 3 });
     expect(readTokenUsage(path, 'chatgpt')).toEqual({ input: 50, cached: 40, output: 3 });
     expect(readTokenUsage(path, 'local')).toEqual({ input: 50, cached: 40, output: 3 });
+    expect(readTokenUsage(path, 'copilot')).toEqual({ input: 50, cached: 40, output: 3 });
   });
 
   it('reads zeros with no result line, no usage or an unreadable file', () => {

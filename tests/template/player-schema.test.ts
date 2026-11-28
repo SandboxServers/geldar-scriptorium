@@ -25,6 +25,7 @@ describe('player.json schema: the harness values', () => {
       { ...base, harness: 'claude', declared_model: 'haiku' },
       { ...base, harness: 'chatgpt', declared_model: 'gpt-model' },
       { ...base, harness: 'local', declared_model: 'local-model' },
+      { ...base, harness: 'copilot', declared_model: 'gpt-model' },
       {
         ...base,
         harness: 'local',

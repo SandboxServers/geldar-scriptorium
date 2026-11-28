@@ -158,6 +158,7 @@ TEXT
   case $PLV_harness in
     claude) ;;
     chatgpt) ;;
+    copilot) ;;
     local) ;;
     codex) die 1 harness_unsupported "$id" ;;
     *) pj_fail "$id" 'harness' ;;
@@ -230,7 +231,7 @@ pl_compose() {
     if [ -n "$PL_SECRET_LOGIN" ]; then export CLAUDE_CODE_OAUTH_TOKEN="$PL_SECRET_LOGIN"; fi
     export KIT_IMAGE="$PL_KIT_IMAGE" GELDAR_ID="$id" GELDAR_KEEPER_REMOTE="$PL_REMOTE" GELDAR_MCP_URL="$PL_MCP_URL"
     export GELDAR_HARNESS="$PL_HARNESS"
-    if [ "$PL_HARNESS" = chatgpt ] && [ -z "${GELDAR_RUN_MODEL:-}" ]; then export GELDAR_RUN_MODEL="$PL_MODEL"; fi
+    if { [ "$PL_HARNESS" = chatgpt ] || [ "$PL_HARNESS" = copilot ]; } && [ -z "${GELDAR_RUN_MODEL:-}" ]; then export GELDAR_RUN_MODEL="$PL_MODEL"; fi
     if [ "$PL_HARNESS" = local ]; then local_export "$id"; fi
     export GELDAR_DEPLOY_KEY_FILE="$d/deploy-key" GELDAR_WORLD_ALLOWLIST="$d/pub/allowlist-world.txt"
     export GELDAR_WORLD_PORTS="$d/pub/allowlist-world-ports.txt"
@@ -317,6 +318,9 @@ pl_ready() {
   if [ "$PL_HARNESS" = chatgpt ]; then
     [[ ${GELDAR_RUN_MODEL:-$PL_MODEL} =~ ^[A-Za-z0-9._:/-]+$ ]] || die 1 chatgpt_no_model "$1"
     chatgpt_ready "$1" || die 1 chatgpt_no_login "$1"
+  elif [ "$PL_HARNESS" = copilot ]; then
+    [[ ${GELDAR_RUN_MODEL:-$PL_MODEL} =~ ^[A-Za-z0-9._:/-]+$ ]] || die 1 copilot_no_model "$1"
+    copilot_ready "$1" || die 1 copilot_no_login "$1"
   elif [ "$PL_HARNESS" = local ]; then
     [[ ${GELDAR_RUN_MODEL:-$PL_MODEL} =~ ^[A-Za-z0-9._:/-]+$ ]] || die 1 local_no_model "$1"
     # The base URL must be a regular, non-empty file, not a link.

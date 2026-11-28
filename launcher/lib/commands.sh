@@ -194,6 +194,7 @@ verb_archive() {
   # A player may have switched providers; archive removes every vendor home.
   docker_cmd volume rm "geldar-cli-$id-claude" > /dev/null 2>&1
   docker_cmd volume rm "geldar-cli-$id-chatgpt" > /dev/null 2>&1
+  docker_cmd volume rm "geldar-cli-$id-copilot" > /dev/null 2>&1
   docker_cmd volume rm "geldar-cli-$id-local" > /dev/null 2>&1
   rm -rf "$d"
   say archived "$id"

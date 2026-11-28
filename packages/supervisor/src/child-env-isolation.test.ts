@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ExecSpec } from './deps.ts';
 import { makeFixture, onPoll } from './fixture.ts';
 import { readSettings } from './settings.ts';
-import { childEnv } from './supervisor.ts';
+import { childEnv, wrapperLine } from './supervisor.ts';
 import { GIT_ENV } from './upstream.ts';
 
 // HC-26 extension (unit level): the model child inherits nothing of the supervisor's environment.
@@ -154,6 +154,13 @@ describe('the model child inherits none of the supervisor environment', () => {
     }
     expect(f.said.join('\n')).not.toContain('canary');
     expect(f.said.join('\n')).not.toContain('7f3a');
+  });
+
+  it('copilot reads its wrapper line, validates as a harness and gets no Claude token', () => {
+    const settings = readSettings({ GELDAR_HARNESS: 'copilot', GELDAR_RUN_MODEL: 'account-model' });
+    expect(wrapperLine(settings)).toBe('exec geldar-copilot run');
+    expect(childEnv(settings, CANARY_ENV).CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(() => readSettings({ GELDAR_HARNESS: 'nope' })).toThrow();
   });
 
   it.each(['claude', 'chatgpt'] as const)(

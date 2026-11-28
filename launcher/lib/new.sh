@@ -174,7 +174,7 @@ write_player_json() {
       '  "harness": '*) line="  \"harness\": \"${GP_CLI:-claude}\"," ;;
       '  "declared_model": '*)
         case ${GP_CLI:-claude} in
-          chatgpt) line='  "declared_model": "",' ;;
+          chatgpt | copilot) line='  "declared_model": "",' ;;
         esac
         ;;
     esac
@@ -426,6 +426,7 @@ verb_new() {
   done
   # --kit-version only means something with --repo: it names the template release to copy.
   if [ "${GP_CLI:-claude}" = chatgpt ] && [ -z "$have_persona" ]; then die 1 chatgpt_persona; fi
+  if [ "${GP_CLI:-claude}" = copilot ] && [ -z "$have_persona" ]; then die 1 copilot_persona; fi
   if [ -n "$kit" ] && [ -z "$repo" ]; then die 1 kit_version_bad; fi
   [[ $shard =~ $shre ]] || die 1 bad_shard
   if [ -n "$mock" ]; then
@@ -535,6 +536,8 @@ EOF
   fi
   if [ "${GP_CLI:-claude}" = chatgpt ]; then
     say chatgpt_created "$id" "$id"
+  elif [ "${GP_CLI:-claude}" = copilot ]; then
+    say copilot_created "$id" "$id"
   elif [ -n "$have_persona" ]; then
     say created_seeded "$id" "$id"
   else

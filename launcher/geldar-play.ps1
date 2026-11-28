@@ -29,7 +29,7 @@ function Get-VerbNeeds([string]$Verb) {
     'resolve' { return @('docker', 'git') }
     { $_ -in 'status', 'run_status', 'pull' } { return @('git') }
     'upgrade' { return @('git') }
-    { $_ -in 'chatgpt_login', 'chatgpt_models' } { return @('docker', 'git') }
+    { $_ -in 'chatgpt_login', 'chatgpt_models', 'copilot_login', 'copilot_status' } { return @('docker', 'git') }
     'sheet_set' { return @('git') }
     { $_ -in 'start', 'stop', 'restart', 'player_status', 'logs', 'deploy_key', 'release_hold', 'sync' } { return @('docker', 'git') }
   }
@@ -52,6 +52,7 @@ function Read-CliOption([string[]]$Rest) {
   switch ($cli) {
     'claude' { }
     'chatgpt' { if ($verb -cne 'new') { Die 1 chatgpt_persistent } }
+    'copilot' { if ($verb -cne 'new') { Die 1 copilot_persistent } }
     'local' { Die 1 local_unavailable }
     'codex' { Die 1 cli_unsupported }
     default { Die 2 usage }
@@ -79,7 +80,7 @@ switch -CaseSensitive ($verb) {
   }
   { $_ -in 'new', 'setup', 'play', 'run', 'run-status', 'run-stop', 'resolve', 'archive', 'status', 'upgrade' } { }
   { $_ -in 'auth-set', 'auth-status', 'auth-clear' } { }
-  { $_ -in 'chatgpt-login', 'chatgpt-models' } { }
+  { $_ -in 'chatgpt-login', 'chatgpt-models', 'copilot-login', 'copilot-status' } { }
   'sheet-set' { }
   { $_ -in 'start', 'stop', 'restart', 'player-status', 'logs', 'deploy-key', 'release-hold', 'sync', 'pull' } { }
   default { Die 2 usage }
@@ -111,7 +112,7 @@ if ($verb -ceq 'player-status') { $verb = 'player_status' }
 if ($verb -ceq 'deploy-key') { $verb = 'deploy_key' }
 if ($verb -ceq 'release-hold') { $verb = 'release_hold' }
 if ($isAuth) { $verb = $verb.Replace('-', '_') }
-if ($verb -in 'chatgpt-login', 'chatgpt-models') { $verb = $verb.Replace('-', '_') }
+if ($verb -in 'chatgpt-login', 'chatgpt-models', 'copilot-login', 'copilot-status') { $verb = $verb.Replace('-', '_') }
 if ($verb -ceq 'sheet-set') { $verb = 'sheet_set' }
 
 $needs = @(Get-VerbNeeds $verb)
