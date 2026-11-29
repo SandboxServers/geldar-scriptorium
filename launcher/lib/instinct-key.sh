@@ -151,14 +151,19 @@ verb_instinct_key() {
   esac
 }
 
-# pl_instinct_key_notice id: a notice (never a block) when the instinct step is on for the start and no key is stored.
-pl_instinct_key_notice() {
+# ik_step_on: status 0 when GELDAR_INSTINCT resolves to on for this start (the merged settings files win over the shell).
+ik_step_on() {
   local on=${GELDAR_INSTINCT:-} i=0
   while [ $i -lt ${#SET_N[@]} ]; do
     if [ "${SET_N[$i]}" = GELDAR_INSTINCT ]; then on=${SET_V[$i]}; fi
     i=$((i + 1))
   done
-  [ "$on" = on ] || return 0
+  [ "$on" = on ]
+}
+
+# pl_instinct_key_notice id: a notice (never a block) when the instinct step is on for the start and no key is stored.
+pl_instinct_key_notice() {
+  ik_step_on || return 0
   ik_present "$(ik_file)" || say ik_missing "$1"
   return 0
 }

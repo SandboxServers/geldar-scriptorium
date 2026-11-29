@@ -375,8 +375,10 @@ function Initialize-PlayerWorkspace([string]$Id) {
 # folder or workspace. A refused file stops the start before compose is called (HC-26b). The volume's key
 # MIRRORS the host key at every start and restart: a host key is installed (replacing an older one), and with no
 # host key the volume copy is deleted by the same container. A marker file <id>/instinct-key.delivered, written
-# after a successful install and removed after a successful delete, says a copy may be in the volume, so a player
-# that never had a key (no marker) and has no sheet or roster still runs no container.
+# BEFORE a key is installed (kept on a refusal or a failed copy) and removed only after a successful delete, says a
+# copy may be in the volume. The container runs when there is a key, a sheet, a roster or a marker, and also
+# whenever the step is on (a lost marker cannot keep a stale key alive); with the step off and none of those, no
+# container runs.
 function Send-PlayerSheet([string]$Id) {
   $d = Get-PlayerDir $Id
   $marker = Join-Path $d 'instinct-key.delivered'
@@ -391,7 +393,7 @@ function Send-PlayerSheet([string]$Id) {
     if ($why) { Die 1 ik_stored_bad $why $Id }
     $hasKey = $true
   }
-  if (-not ($hasSheet -or $hasRoster -or $hasKey -or (Test-Path -LiteralPath $marker))) { return }
+  if (-not ($hasSheet -or $hasRoster -or $hasKey -or (Test-Path -LiteralPath $marker) -or (Test-InstinctStepOn))) { return }
   $tmp = Join-Path $d 'deliver'
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   New-PrivateDir (Join-Path $d 'deliver')
@@ -403,6 +405,16 @@ function Send-PlayerSheet([string]$Id) {
   } catch {
     $rc = 1
   }
+  # The marker goes in first: a key installed and then a crash must still be deleted later.
+  if ($hasKey -and $rc -eq 0) {
+    try {
+      [System.IO.File]::WriteAllBytes($marker, [byte[]]@())
+      Set-PlayerOwnerOnly $marker '(F)'
+    } catch {
+      Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+      Die 1 ik_deliver_failed $Id
+    }
+  }
   if ($rc -eq 0) {
     $r = Invoke-PlayerHelper 'sheet' "geldar-sheet-$Id" @('--network', 'none', '--user', '0:0', '--cap-add', 'CHOWN', '--cap-add', 'FOWNER', '-v', "${tmp}:/in:ro", '-v', "geldar-sup-${Id}:/vol:rw") $script:SHEET_DELIVER
     $rc = $r.Code
@@ -410,17 +422,10 @@ function Send-PlayerSheet([string]$Id) {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   switch ($rc) {
     0 {
-      # The marker follows the volume: present while a key may be there, gone once it was deleted.
-      try {
-        if ($hasKey) {
-          [System.IO.File]::WriteAllBytes($marker, [byte[]]@())
-          Set-PlayerOwnerOnly $marker '(F)'
-        } else {
-          Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
-          if (Test-Path -LiteralPath $marker) { throw 'marker stays' }
-        }
-      } catch {
-        Die 1 ik_deliver_failed $Id
+      # The marker stays while a key is installed and goes only after a successful delete.
+      if (-not $hasKey) {
+        Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $marker) { Die 1 ik_deliver_failed $Id }
       }
       return
     }

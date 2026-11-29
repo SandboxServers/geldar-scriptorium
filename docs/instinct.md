@@ -71,6 +71,7 @@ The key is a secret you choose, stored in a file and never passed in an environm
 ```
 geldar-play instinct-key set --file ./my-key.txt   # store it on this host (checked, mode 0600)
 geldar-play instinct-key --status                  # prints "present yes|no" and "valid yes|no"; exit 0 only if both yes
+geldar-play instinct-key --remove                  # delete the host key; each volume copy goes at that player's next start or restart
 ```
 
 The rules, the same in the launcher, the delivery container and the step: a plain file of at most 256 bytes; one trailing
@@ -86,9 +87,14 @@ key is installed (a newer one replaces the older), and with no host key the copy
 container. `geldar-play instinct-key --remove` deletes the host key; it does not reach into a volume, so each player's
 copy goes at its next `start` or `restart`, and until then a running supervisor keeps using the key it has. To revoke a
 key at once, remove it and restart the players, and take it out of the world's key file. A marker file
-`<state>/<id>/instinct-key.delivered` (0600) records that a copy may be in the player's volume; it lets `start` run the
-delivery container to delete a stale copy for a player that has no sheet or roster, while a player that never had a key
-still runs no container. If `GELDAR_INSTINCT` is on and the host has no key, `start` and `restart` print a notice and
+`<state>/<id>/instinct-key.delivered` (0600) is written before a key is installed and removed only after a successful
+delete; it records that a copy may be in the player's volume. The delivery container runs when there is a host key, a
+sheet, a roster or a marker, and also whenever `GELDAR_INSTINCT` is on (so a lost marker cannot keep an old copy alive).
+With the step off, no key, no sheet and no marker, no container runs, and a stale copy is dormant until the step is
+turned on. `start` on a player that is already running does not recreate its containers: a running supervisor keeps its
+already-started waking, and the key it read, until a `restart` recreates them. `archive` removes the player's folder and
+volumes but not the supervisor volume `geldar-sup-<id>`, so that volume keeps its copy of the key; a player re-added
+with the same id and the step on gets the delete at its next `start`. If `GELDAR_INSTINCT` is on and the host has no key, `start` and `restart` print a notice and
 carry on.
 
 The step reads `<GELDAR_INSTINCT_STATE>/key` once per run. With no key, or a key that breaks a rule, the step makes no

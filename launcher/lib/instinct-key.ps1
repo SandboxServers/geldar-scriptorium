@@ -132,10 +132,15 @@ function Verb-instinct_key {
   }
 }
 
-# Write-InstinctKeyNotice id: a notice (never a block) when the instinct step is on for the start and no key is stored.
-function Write-InstinctKeyNotice([string]$Id) {
+# Test-InstinctStepOn: $true when GELDAR_INSTINCT resolves to on for this start (the merged settings files win over the shell).
+function Test-InstinctStepOn {
   $on = [string]$env:GELDAR_INSTINCT
   foreach ($e in $script:SET_LIST) { if (Test-Same $e.Name 'GELDAR_INSTINCT') { $on = [string]$e.Value } }
-  if (-not (Test-Same $on 'on')) { return }
+  return (Test-Same $on 'on')
+}
+
+# Write-InstinctKeyNotice id: a notice (never a block) when the instinct step is on for the start and no key is stored.
+function Write-InstinctKeyNotice([string]$Id) {
+  if (-not (Test-InstinctStepOn)) { return }
   if (-not (Test-InstinctKeyPresent (Get-InstinctKeyFile))) { Say ik_missing $Id }
 }

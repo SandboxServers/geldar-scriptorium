@@ -300,8 +300,10 @@ pl_prepare_ws() {
 # folder or workspace. A refused file stops the start before compose is called (HC-26b). The volume's key
 # MIRRORS the host key at every start and restart: a host key is installed (replacing an older one), and with no
 # host key the volume copy is deleted by the same container. A marker file <id>/instinct-key.delivered, written
-# after a successful install and removed after a successful delete, says a copy may be in the volume, so a player
-# that never had a key (no marker) and has no sheet or roster still runs no container.
+# BEFORE a key is installed (kept on a refusal or a failed copy) and removed only after a successful delete, says a
+# copy may be in the volume. The container runs when there is a key, a sheet, a roster or a marker, and also
+# whenever the step is on (a lost marker cannot keep a stale key alive); with the step off and none of those, no
+# container runs.
 pl_deliver_sheet() {
   local id=$1 d tmp rc=0 kf has_key=0 marker
   d=$(player_dir "$id")
@@ -311,13 +313,17 @@ pl_deliver_sheet() {
     ik_check "$kf" || die 1 ik_stored_bad "$IK_WHY" "$id"
     has_key=1
   fi
-  [ -f "$d/sheet.json" ] || [ -f "$d/roster.json" ] || [ "$has_key" -eq 1 ] || [ -e "$marker" ] || return 0
+  [ -f "$d/sheet.json" ] || [ -f "$d/roster.json" ] || [ "$has_key" -eq 1 ] || [ -e "$marker" ] || ik_step_on || return 0
   tmp="$d/deliver"
   rm -rf "$tmp"
   private_mkdir "$d/deliver"
   [ ! -f "$d/sheet.json" ] || cp -- "$d/sheet.json" "$tmp/sheet.json" || rc=1
   [ ! -f "$d/roster.json" ] || cp -- "$d/roster.json" "$tmp/roster.json" || rc=1
   [ "$has_key" -eq 0 ] || cp -- "$kf" "$tmp/key" || rc=1
+  # The marker goes in first: a key installed and then a crash must still be deleted later.
+  if [ "$has_key" -eq 1 ] && [ "$rc" -eq 0 ]; then
+    { : > "$marker" && chmod 600 "$marker"; } || { rm -rf "$tmp"; die 1 ik_deliver_failed "$id"; }
+  fi
   if [ "$rc" -eq 0 ]; then
     helper_run player-sheet "geldar-sheet-$id" "$PL_KIT_IMAGE" --network none --user 0:0 \
       --cap-add CHOWN --cap-add FOWNER -v "$tmp:/in:ro" -v "geldar-sup-$id:/vol:rw" -- "$SHEET_DELIVER" \
@@ -326,12 +332,8 @@ pl_deliver_sheet() {
   rm -rf "$tmp"
   case $rc in
     0)
-      # The marker follows the volume: present while a key may be there, gone once it was deleted.
-      if [ "$has_key" -eq 1 ]; then
-        { : > "$marker" && chmod 600 "$marker"; } || die 1 ik_deliver_failed "$id"
-      else
-        rm -f "$marker" || die 1 ik_deliver_failed "$id"
-      fi
+      # The marker stays while a key is installed and goes only after a successful delete.
+      if [ "$has_key" -eq 0 ]; then rm -f "$marker" || die 1 ik_deliver_failed "$id"; fi
       return 0
       ;;
     2) die 1 sheet_bad "$id" check ;;

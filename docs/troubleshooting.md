@@ -662,8 +662,8 @@ Why it is safe. Nothing was changed.
 What to do. Nothing is needed.
 
 ### ik_missing
-What it means. GELDAR_INSTINCT is on for this player but the host has no instinct key, so any copy in the supervisor volume was deleted at this start and the step will not run: it reports no_key, makes no call to the world, and the model runs as usual.
-Why it is safe. It is a notice only; the start went ahead. The volume copy mirrors the host, so without a host key the step has no key and never reads the world. A supervisor that was already running keeps the key it had until this start or restart replaced its containers.
+What it means. GELDAR_INSTINCT is on for this player but the host has no instinct key, so any copy in the supervisor volume was deleted at this start and the step will not run: it reports no_key, makes no call to the world, and the model runs as usual. When the step is on the delivery container runs at every start and restart, even with no key, sheet or marker, so a lost marker cannot keep an old copy alive.
+Why it is safe. It is a notice only; the start went ahead. The volume copy mirrors the host, so without a host key the step has no key and never reads the world. `start` on a player that is already running is `up -d` and does not recreate its containers, so a running supervisor keeps its already-started waking, and the key it read, until a `restart` recreates them.
 What to do. Store a key with instinct-key set --file, put the same key in the world's key file, then restart. Or turn the step off with setting.
 
 ### dev_world_bad
