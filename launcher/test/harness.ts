@@ -74,8 +74,27 @@ function pwshWorks(): boolean {
   return false;
 }
 
+/** A CI value that demands the shells: set and not empty, 0 or false. */
+export function ciRequiresShells(ci: string | undefined): boolean {
+  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
+}
+
+/**
+ * What to do about a shell: 'use' it, 'skip' its suites quietly (not CI), or 'fail' loudly.
+ * An unusable shell in CI used to give an empty launcher list, so its test files registered
+ * no tests ("No test suite found") and the failure named nothing.
+ */
+export function shellDecision(usable: boolean, ci: string | undefined): 'use' | 'skip' | 'fail' {
+  if (usable) return 'use';
+  return ciRequiresShells(ci) ? 'fail' : 'skip';
+}
+
 function detect(): Launcher[] {
   const found: Launcher[] = [];
+  const ci = process.env.CI;
+  if (shellDecision(Boolean(bashExe), ci) === 'fail') {
+    throw new Error('launcher tests: CI is set but bash is not usable, so no bash suite would run');
+  }
   if (bashExe) {
     found.push({
       name: 'bash',
@@ -86,8 +105,16 @@ function detect(): Launcher[] {
     console.info(`launcher tests: bash is ${bashExe}`);
   }
   const ps1 = join(repoRoot, 'launcher', 'geldar-play.ps1');
-  if (existsSync(ps1) && pwshWorks()) {
-    found.push({ name: 'pwsh', command: 'pwsh', prefix: ['-NoProfile', '-File'], entry: ps1 });
+  if (existsSync(ps1)) {
+    const d = shellDecision(pwshWorks(), ci);
+    if (d === 'fail') {
+      throw new Error(
+        'launcher tests: CI is set but pwsh did not answer a trivial command (3 tries of 60 s), so no pwsh suite would run',
+      );
+    }
+    if (d === 'use') {
+      found.push({ name: 'pwsh', command: 'pwsh', prefix: ['-NoProfile', '-File'], entry: ps1 });
+    }
   }
   return found;
 }

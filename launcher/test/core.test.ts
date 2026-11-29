@@ -13,6 +13,7 @@ import {
   bashExe,
   bashPath,
   childEnv,
+  ciRequiresShells,
   forGroup,
   git,
   type Launcher,
@@ -23,6 +24,7 @@ import {
   run,
   runBash,
   runLib,
+  shellDecision,
 } from './harness.ts';
 import { enabled, testOnlyGroups } from './parity.ts';
 import { timingIt } from './timing.ts';
@@ -52,9 +54,6 @@ function envOf(launcher: Launcher, world: ReturnType<typeof makeWorld>, extra = 
 
 const win = process.platform === 'win32';
 
-function ciRequiresShells(ci: string | undefined): boolean {
-  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
-}
 const groupLaunchers: Record<string, Launcher[]> = Object.fromEntries(
   [...new Set([...enabled.bash, ...enabled.pwsh])].map((g) => [g, forGroup(g)]),
 );
@@ -498,5 +497,13 @@ describe('core (files)', () => {
     for (const v of ['true', '1', 'yes', 'TRUE']) expect(ciRequiresShells(v), v).toBe(true);
     for (const v of [undefined, '', '0', 'false'])
       expect(ciRequiresShells(v), String(v)).toBe(false);
+  }, 60_000);
+
+  it('an unusable shell fails loudly in CI and is skipped quietly elsewhere', () => {
+    expect(shellDecision(true, 'true')).toBe('use');
+    expect(shellDecision(true, undefined)).toBe('use');
+    for (const ci of ['true', '1', 'yes']) expect(shellDecision(false, ci), ci).toBe('fail');
+    for (const ci of [undefined, '', '0', 'false'])
+      expect(shellDecision(false, ci), String(ci)).toBe('skip');
   }, 60_000);
 });

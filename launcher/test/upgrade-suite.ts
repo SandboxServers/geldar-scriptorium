@@ -431,12 +431,15 @@ export function upgradeSuite(l: Launcher): void {
       () => {
         const s = setup(l);
         const r = makeTemplateRelease(s.w, { versions: ['0.2.0'] });
-        const res = s.upgrade(l, r, ['--to', '0.2.0'], { FAKE_GH_SLEEP: '300' });
+        const res = s.upgrade(l, r, ['--to', '0.2.0'], {
+          FAKE_GH_SLEEP: '300',
+          GELDAR_HELPER_TIMEOUT_SEC: '5',
+        });
         expect(res.status, s.all(res)).not.toBe(0);
         expect(branchName(s.p.clone)).toBe('main');
         expect(git(s.p.clone, ['status', '--porcelain'])).toBe('');
       },
-      200_000,
+      60_000,
     );
 
     timingIt(
@@ -448,11 +451,12 @@ export function upgradeSuite(l: Launcher): void {
         const res = s.upgrade(l, r, ['--to', '0.2.0'], {
           FAKE_GIT_SLEEP_ON: 'clone',
           FAKE_GIT_SLEEP_SEC: '300',
+          GELDAR_HELPER_TIMEOUT_SEC: '5',
         });
         expect(res.status, s.all(res)).not.toBe(0);
         expect(snap(s)).toEqual(before);
       },
-      200_000,
+      60_000,
     );
 
     it('13. pull brings a clone that is behind origin up to date and says pull_done', () => {
