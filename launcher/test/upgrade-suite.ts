@@ -436,10 +436,19 @@ export function upgradeSuite(l: Launcher): void {
           GELDAR_HELPER_TIMEOUT_SEC: '5',
         });
         expect(res.status, s.all(res)).not.toBe(0);
+        // The override bounds every call of the run: prove the hang under test was reached, not an earlier call.
+        const ghLog = join(s.w.root, 'gh', 'calls.log');
+        expect(existsSync(ghLog) ? readFileSync(ghLog, 'utf8') : '', s.all(res)).toContain(
+          'pr	create',
+        );
+        expect(
+          s.w.gitCalls().some((c) => c.includes('push')),
+          s.all(res),
+        ).toBe(true);
         expect(branchName(s.p.clone)).toBe('main');
         expect(git(s.p.clone, ['status', '--porcelain'])).toBe('');
       },
-      60_000,
+      120_000,
     );
 
     timingIt(
@@ -454,9 +463,14 @@ export function upgradeSuite(l: Launcher): void {
           GELDAR_HELPER_TIMEOUT_SEC: '5',
         });
         expect(res.status, s.all(res)).not.toBe(0);
+        // The override bounds every call of the run: prove the clone was reached, not an earlier call.
+        expect(
+          s.w.gitCalls().some((c) => c.includes('clone')),
+          s.all(res),
+        ).toBe(true);
         expect(snap(s)).toEqual(before);
       },
-      60_000,
+      120_000,
     );
 
     it('13. pull brings a clone that is behind origin up to date and says pull_done', () => {

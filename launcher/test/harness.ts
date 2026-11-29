@@ -89,33 +89,52 @@ export function shellDecision(usable: boolean, ci: string | undefined): 'use' | 
   return ciRequiresShells(ci) ? 'fail' : 'skip';
 }
 
-function detect(): Launcher[] {
+export interface ShellProbes {
+  bash: string | undefined;
+  hasPs1: boolean;
+  pwshWorks: () => boolean;
+}
+
+/** The launcher list for the probe results. In CI an unusable shell throws a plain Error naming it. */
+export function detectLaunchers(ci: string | undefined, probes: ShellProbes): Launcher[] {
   const found: Launcher[] = [];
-  const ci = process.env.CI;
-  if (shellDecision(Boolean(bashExe), ci) === 'fail') {
+  if (shellDecision(Boolean(probes.bash), ci) === 'fail') {
     throw new Error('launcher tests: CI is set but bash is not usable, so no bash suite would run');
   }
-  if (bashExe) {
+  if (probes.bash) {
     found.push({
       name: 'bash',
-      command: bashExe,
+      command: probes.bash,
       prefix: [],
       entry: join(repoRoot, 'launcher', 'geldar-play'),
     });
-    console.info(`launcher tests: bash is ${bashExe}`);
   }
-  const ps1 = join(repoRoot, 'launcher', 'geldar-play.ps1');
-  if (existsSync(ps1)) {
-    const d = shellDecision(pwshWorks(), ci);
+  if (probes.hasPs1) {
+    const d = shellDecision(probes.pwshWorks(), ci);
     if (d === 'fail') {
       throw new Error(
         'launcher tests: CI is set but pwsh did not answer a trivial command (3 tries of 60 s), so no pwsh suite would run',
       );
     }
     if (d === 'use') {
-      found.push({ name: 'pwsh', command: 'pwsh', prefix: ['-NoProfile', '-File'], entry: ps1 });
+      found.push({
+        name: 'pwsh',
+        command: 'pwsh',
+        prefix: ['-NoProfile', '-File'],
+        entry: join(repoRoot, 'launcher', 'geldar-play.ps1'),
+      });
     }
   }
+  return found;
+}
+
+function detect(): Launcher[] {
+  const found = detectLaunchers(process.env.CI, {
+    bash: bashExe,
+    hasPs1: existsSync(join(repoRoot, 'launcher', 'geldar-play.ps1')),
+    pwshWorks,
+  });
+  if (bashExe) console.info(`launcher tests: bash is ${bashExe}`);
   return found;
 }
 
