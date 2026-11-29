@@ -234,6 +234,14 @@ private_only_shards=
     expect(rc.status, rc.stderr).toBe(0);
     expect(rc.stderr).toContain('No separate MCP address is set for shard nf');
     expect(url(c)).toBe(`https://world.test/p/${ID}`);
+    // The notice is for a named shard only: a default-shard run and a mock run never print it.
+    const g = setupWorld(conf(''));
+    const rg = newRun(l, g, [ID, '--public']);
+    expect(rg.status, rg.stderr).toBe(0);
+    expect(rg.stderr).not.toContain('No separate MCP address');
+    const h = setupWorld(conf(''));
+    const rh = newRun(l, h, [ID, '--mock', MOCK, '--shard', 'nf']);
+    expect(rh.stderr).not.toContain('No separate MCP address');
     // A shard base on the shared non-default port is accepted, as read_player accepts it.
     const e = setupWorld(
       'mcp_base=https://world.test\nmcp_base_nf-x=https://nf.world.test:18443\nmcp_port=18443\nprivate_only_shards=\n',

@@ -18,6 +18,28 @@ describe('world.conf check', () => {
     );
   });
 
+  it('flags an mcp_base_nf that is not a base address', () => {
+    for (const bad of [
+      'junk',
+      'https://b.example/path',
+      'https://u@b.example',
+      'ftp://b.example',
+      'https://b.example:',
+    ]) {
+      expect(
+        checkWorldConf(`mcp_base=https://a.example
+mcp_base_nf=${bad}
+`),
+        bad,
+      ).toHaveLength(1);
+    }
+  });
+
+  it('is called by the repo checks CLI on the shipped file', () => {
+    const cli = readFileSync(`${root}tools/repo-checks/src/cli.ts`, 'utf8');
+    expect(cli).toContain("checkWorldConf(readFileSync('launcher/config/world.conf', 'utf8'))");
+  });
+
   it('flags a missing mcp_base', () => {
     expect(checkWorldConf('mcp_base_nf=https://b.example\n')).toHaveLength(1);
   });

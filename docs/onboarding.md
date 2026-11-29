@@ -22,7 +22,7 @@ The real world's address and port are set in [launcher/config/world.conf](../lau
 | Key | What it is | While blank |
 |---|---|---|
 | `mcp_base` | Scheme, host and port of the world, for example `https://mcp.geldar.sandboxservers.games`. No path, no credentials. | `new` refuses with `no_world`: nothing is created. |
-| `mcp_base_<shard>` | Optional second address for one shard, for example `mcp_base_nf`. A player whose shard has a non-blank key here uses only that address; every other player uses only `mcp_base`. | `new` prints `shard_base_default` and uses `mcp_base`. |
+| `mcp_base_<shard>` | Optional second address for one shard, for example `mcp_base_nf`. A player whose shard has a non-blank key here uses only that address; every other player uses only `mcp_base`. | `new` prints `shard_base_default` and uses `mcp_base`. The notice is not printed for the default shard `commons` or for a `--mock` run. |
 | `mcp_port` | The port of the world's MCP: digits only, no leading zero, 1024 to 65535. It must match the port in `mcp_base`. | Only ports 80 and 443 are accepted, and only on the `mcp_base` host. |
 | `private_only_shards` | Shard names separated by commas. Their player repositories must be private. | `new` cannot check the shard. It needs an explicit `--private` or `--public`. |
 
