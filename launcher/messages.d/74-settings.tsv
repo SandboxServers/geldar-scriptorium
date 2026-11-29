@@ -8,3 +8,4 @@ setting_corrupt	The settings file %s was refused (line %s: %s). Fix or remove th
 setting_failed	The settings for %s could not be written. Nothing was changed.
 setting_active	Settings from files for %s: %s
 setting_instinct_on	The instinct step is on for %s (GELDAR_INSTINCT=on from a settings file). Remove it with: geldar-play setting %s --unset GELDAR_INSTINCT
+setting_corrupt_file	The settings file %s was refused (%s). Fix or delete that file, then retry. Nothing was started or changed.

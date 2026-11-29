@@ -51,7 +51,7 @@ the host-wide file is `<state>/settings.env`; both are owner-only (0600), outsid
 Precedence at `start` and `restart`: the player's file, then the host-wide file, then the shell's environment. A name
 in a file wins over the same name in the shell, so a stray shell variable cannot override it and a restart from a shell
 without the variable keeps it. A name in neither file keeps the shell's value, as before. A corrupt line stops the
-start with the file and line named.
+start with the file and line named. A name repeated in one file also counts as corrupt. `setting --all` takes no lock: do not run two at once.
 
 A running player only picks a change up at the next `restart`. `start` and `restart` print the settings that came from
 files, and a notice when `GELDAR_INSTINCT` is on. Nothing here turns the step on by itself: with no file and no shell

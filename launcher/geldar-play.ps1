@@ -100,7 +100,7 @@ if ($verb -in 'new', 'setup', 'play', 'run') { $gpArgs = @((@(Read-CliOption $re
 $isAuth = $verb.StartsWith('auth-', [StringComparison]::Ordinal)
 if ($verb -cne 'status' -and -not $isAuth -and $gpArgs.Count -lt 1) { Die 2 usage }
 # The auth verbs take no player id: their arguments are checked by the verb itself.
-if (-not $isAuth -and $gpArgs.Count -ge 1 -and -not ($verb -ceq 'setting' -and $gpArgs[0] -ceq '--all') -and -not (Test-PlayerId $gpArgs[0])) { Die 2 bad_player_id $gpArgs[0] }
+if (-not $isAuth -and $gpArgs.Count -ge 1 -and -not ($verb -ceq 'setting' -and [string]::Equals([string]$gpArgs[0], '--all', [System.StringComparison]::Ordinal)) -and -not (Test-PlayerId $gpArgs[0])) { Die 2 bad_player_id $gpArgs[0] }
 if ($verb -ceq 'play' -and $gpArgs.Count -ge 2) {
   foreach ($id in $gpArgs) {
     if (-not (Test-PlayerId $id)) { Die 2 bad_player_id $id }

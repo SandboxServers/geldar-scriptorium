@@ -594,7 +594,12 @@ What to do. Nothing is needed. Use setting to store one.
 ### setting_corrupt
 What it means. A settings file holds a line the launcher refuses: it is not NAME=value, the name is not allowed, or the value breaks its rule. The message names the file and the line.
 Why it is safe. The file is read as data and checked before anything starts, so nothing was started or changed. A line is never skipped silently.
-What to do. Open the named file, fix or delete that line, or use setting --unset, then run the command again.
+What to do. Open the named file, fix or delete that line (or delete the whole file), then run the command again. The setting command itself cannot repair it, because it reads the file first. A name that appears twice in one file is also refused.
+
+### setting_corrupt_file
+What it means. A settings file is not a plain file the launcher will read: it is a link, a folder, has more than one hard link, belongs to another user, starts with a byte-order mark, or holds a NUL byte. The message says which.
+Why it is safe. The file is checked before it is read, so nothing was started or changed.
+What to do. Delete the named file and set the values again with the setting command.
 
 ### setting_failed
 What it means. The settings file could not be written.

@@ -10,7 +10,10 @@ SET_V=()
 SET_S=()
 
 setting_known() {
-  case " $SETTING_NAMES " in *" $1 "*) return 0 ;; esac
+  local k
+  for k in $SETTING_NAMES; do
+    [ "$k" = "$1" ] && return 0
+  done
   return 1
 }
 
@@ -104,9 +107,21 @@ setting_file() {
 # setting_load_file file source: reads one file into the merged list. A link, a line that is not
 # NAME=value, an unknown name or a refused value dies, naming the file and the line.
 setting_load_file() {
-  local f=$1 src=$2 line n v ln=0
+  local f=$1 src=$2 line n v ln=0 seen=" " a b
   [ -e "$f" ] || [ -L "$f" ] || return 0
-  { [ -f "$f" ] && [ ! -L "$f" ]; } || die 1 setting_corrupt "$f" 0 'not a plain file'
+  { [ -f "$f" ] && [ ! -L "$f" ]; } || die 1 setting_corrupt_file "$f" 'not a plain file'
+  # Links above one, or another owner, are refused (find takes a numeric uid); POSIX hosts only.
+  case $(uname -s) in
+    MINGW* | MSYS* | CYGWIN*) ;;
+    *)
+      if [ -n "$(find "$f" -maxdepth 0 '(' -links +1 -o '!' -user "$(id -u)" ')' 2> /dev/null)" ]; then
+        die 1 setting_corrupt_file "$f" 'not a plain file'
+      fi
+      ;;
+  esac
+  a=$(wc -c < "$f" | tr -d ' ')
+  b=$(tr -d '\000' < "$f" | wc -c | tr -d ' ')
+  [ "$a" = "$b" ] || die 1 setting_corrupt_file "$f" 'it holds a NUL byte'
   while IFS= read -r line || [ -n "$line" ]; do
     ln=$((ln + 1))
     case $line in
@@ -116,6 +131,8 @@ setting_load_file() {
     n=${line%%=*}
     v=${line#*=}
     setting_known "$n" || die 1 setting_corrupt "$f" "$ln" 'unknown name'
+    case $seen in *" $n "*) die 1 setting_corrupt "$f" "$ln" 'repeated name' ;; esac
+    seen="$seen$n "
     setting_check "$n" "$v" || die 1 setting_corrupt "$f" "$ln" "$n must be $SETTING_RULE"
     setting_put "$n" "$v" "$src"
   done < "$f"
@@ -152,10 +169,19 @@ pl_settings_report() {
   if [ $on -eq 1 ]; then say setting_instinct_on "$1" "$1"; fi
 }
 
+# setting_emit: the merged list as NAME=value lines; a failed write is a failed status.
+setting_emit() {
+  local i=0
+  while [ $i -lt ${#SET_N[@]} ]; do
+    printf '%s=%s\n' "${SET_N[$i]}" "${SET_V[$i]}" || return 1
+    i=$((i + 1))
+  done
+}
+
 # setting_store file label: writes the merged list to the file (mode 0600, through a temporary
-# file), or removes the file when the list is empty.
+# file), or removes the file when the list is empty. The old file stays unless the new one is complete.
 setting_store() {
-  local f=$1 label=$2 d tmp i=0
+  local f=$1 label=$2 d tmp
   if [ ${#SET_N[@]} -eq 0 ]; then
     rm -f "$f"
     return 0
@@ -163,11 +189,7 @@ setting_store() {
   d=$(dirname "$f")
   private_mkdir "$d"
   tmp=$(mktemp "$d/settings.XXXXXX") || die 1 setting_failed "$label"
-  while [ $i -lt ${#SET_N[@]} ]; do
-    printf '%s=%s\n' "${SET_N[$i]}" "${SET_V[$i]}" >> "$tmp"
-    i=$((i + 1))
-  done
-  if ! chmod 600 "$tmp" || ! mv -f "$tmp" "$f"; then
+  if ! setting_emit > "$tmp" || ! chmod 600 "$tmp" || ! mv -f "$tmp" "$f"; then
     rm -f "$tmp"
     die 1 setting_failed "$label"
   fi
