@@ -6,7 +6,7 @@
  *   node tools/repo-checks/src/ci-weights.ts --note "runs ..." --only "core|pre=<run-id>" <every report json>
  * (the --only text is matched against each report's path).
  * A file's weight is the mean of its durations over the reports. `--only "<regex>=<text>"` limits
- * the files matching the regex to the reports whose path contains the text (a file whose test was
+ * the files matching the regex to the reports whose path contains the text (several runs: `a|b`; a file whose test was
  * changed after the older runs).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -60,7 +60,7 @@ export function mergeSeconds(
   for (const { label, seconds } of reports) {
     for (const [file, s] of seconds) {
       const rule = only.find(([re]) => re.test(file));
-      if (rule !== undefined && !label.includes(rule[1])) continue;
+      if (rule !== undefined && !rule[1].split('|').some((text) => label.includes(text))) continue;
       seen.set(file, [...(seen.get(file) ?? []), s]);
     }
   }
@@ -91,6 +91,37 @@ export function modelSeconds(files: Timed[], workers = WORKERS): number {
     lanes[at] = (lanes[at] ?? 0) + f.seconds;
   }
   return Math.max(0, ...lanes);
+}
+
+/**
+ * The weight a file with no entry gets: the median of the non-zero weights. A new test file is
+ * more likely a real suite than a case table (those are about 0 s), and the median is not pulled
+ * by the few 200 to 400 s suites. It lands in the catch-all shard (launcher-c) either way.
+ */
+export function defaultSeconds(weights: Record<string, number>): number {
+  const sorted = Object.values(weights)
+    .filter((s) => s > 0)
+    .sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+/**
+ * Seconds for each of `files`, using the default for a file with no weight. `unweighted` and
+ * `stale` (weights for files that are gone) are for warnings only: neither may fail CI, because a
+ * new, renamed or deleted test file must not need a weights regeneration to merge.
+ */
+export function resolveWeights(
+  files: string[],
+  weights: Record<string, number>,
+): { seconds: Record<string, number>; unweighted: string[]; stale: string[] } {
+  const fallback = defaultSeconds(weights);
+  const seconds: Record<string, number> = {};
+  for (const f of files) seconds[f] = weights[f] ?? fallback;
+  return {
+    seconds,
+    unweighted: files.filter((f) => !(f in weights)),
+    stale: Object.keys(weights).filter((f) => !files.includes(f)),
+  };
 }
 
 export function loadWeights(path = WEIGHTS_PATH): WeightsFile {
