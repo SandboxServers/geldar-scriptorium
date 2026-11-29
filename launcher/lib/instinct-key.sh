@@ -118,7 +118,21 @@ ik_status() {
   [ "$valid" = yes ]
 }
 
-# verb_instinct_key set --file <path> | --status
+# ik_remove: deletes the host key (a link is removed, never followed). The supervisor volumes keep their copy until
+# the next start or restart of each player, which mirrors the host and deletes it.
+ik_remove() {
+  local f
+  f=$(ik_file)
+  if ! ik_present "$f"; then
+    say ik_remove_none
+    return 0
+  fi
+  { [ ! -d "$f" ] || [ -L "$f" ]; } || die 1 ik_failed
+  rm -f "$f" || die 1 ik_failed
+  say ik_removed
+}
+
+# verb_instinct_key set --file <path> | --status | --remove
 verb_instinct_key() {
   case ${1:-} in
     set)
@@ -128,6 +142,10 @@ verb_instinct_key() {
     --status)
       [ $# -eq 1 ] || die 2 usage
       ik_status
+      ;;
+    --remove)
+      [ $# -eq 1 ] || die 2 usage
+      ik_remove
       ;;
     *) die 2 usage ;;
   esac

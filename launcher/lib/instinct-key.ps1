@@ -98,7 +98,23 @@ function Get-InstinctKeyStatus {
   return (Test-Same $valid 'yes')
 }
 
-# Verb-instinct_key set --file <path> | --status
+# Remove-InstinctKey: deletes the host key (a link is removed, never followed). The supervisor volumes keep their copy
+# until the next start or restart of each player, which mirrors the host and deletes it.
+function Remove-InstinctKey {
+  $f = Get-InstinctKeyFile
+  if (-not (Test-InstinctKeyPresent $f)) { Say ik_remove_none; return }
+  $item = Get-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+  if ($item -and $item.PSIsContainer -and -not $item.LinkType) { Die 1 ik_failed }
+  try {
+    if ($item.LinkType) { $item.Delete() } else { Remove-Item -LiteralPath $f -Force -ErrorAction Stop }
+  } catch {
+    Die 1 ik_failed
+  }
+  if (Test-InstinctKeyPresent $f) { Die 1 ik_failed }
+  Say ik_removed
+}
+
+# Verb-instinct_key set --file <path> | --status | --remove
 function Verb-instinct_key {
   $first = ''
   if ($args.Count -ge 1) { $first = [string]$args[0] }
@@ -108,6 +124,9 @@ function Verb-instinct_key {
   } elseif (Test-Same $first '--status') {
     if ($args.Count -ne 1) { Die 2 usage }
     if (-not (Get-InstinctKeyStatus)) { exit 1 }
+  } elseif (Test-Same $first '--remove') {
+    if ($args.Count -ne 1) { Die 2 usage }
+    Remove-InstinctKey
   } else {
     Die 2 usage
   }

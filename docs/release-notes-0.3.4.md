@@ -11,7 +11,7 @@ The instinct step now reads the world without disturbing it, and it needs a key 
   new pass reason `no_key`; the supervisor logs `instinct: no key, the step did not run` and the model runs as usual.
 - Launcher: `geldar-play instinct-key set --file <path>` and `geldar-play instinct-key --status`. The key lives in
   `<state>/instinct-key` (0600); `start` and `restart` deliver it to `/vol/instinct/key` with the sheet helper, even
-  when a player has no sheet, and print a notice when the step is on and the host has no key.
+  when a player has no sheet, and keep the volume copy equal to the host key (a host without a key deletes it; `instinct-key --remove` deletes the host key), and print a notice when the step is on and the host has no key.
 - Operators must also give the world the same key (`GELDAR_MCP_INSTINCT_KEY_FILE` on the world side).
 
 ## Unchanged

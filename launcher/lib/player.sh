@@ -297,17 +297,21 @@ pl_prepare_ws() {
 # pl_deliver_sheet id: when the player has a stored sheet.json or roster.json, or the host has a stored instinct
 # key, one throwaway kit container with no network checks them and moves them into the supervisor volume's
 # instinct folder (0600, owner 1001). The container sees a read-only copy of those files only, never the player's
-# folder or workspace. With none of them nothing runs. A refused file stops the start before compose is called
-# (HC-26b). The key is checked here too, and is installed only: a host without a key deletes nothing.
+# folder or workspace. A refused file stops the start before compose is called (HC-26b). The volume's key
+# MIRRORS the host key at every start and restart: a host key is installed (replacing an older one), and with no
+# host key the volume copy is deleted by the same container. A marker file <id>/instinct-key.delivered, written
+# after a successful install and removed after a successful delete, says a copy may be in the volume, so a player
+# that never had a key (no marker) and has no sheet or roster still runs no container.
 pl_deliver_sheet() {
-  local id=$1 d tmp rc=0 kf has_key=0
+  local id=$1 d tmp rc=0 kf has_key=0 marker
   d=$(player_dir "$id")
+  marker="$d/instinct-key.delivered"
   kf=$(ik_file)
   if ik_present "$kf"; then
     ik_check "$kf" || die 1 ik_stored_bad "$IK_WHY" "$id"
     has_key=1
   fi
-  [ -f "$d/sheet.json" ] || [ -f "$d/roster.json" ] || [ "$has_key" -eq 1 ] || return 0
+  [ -f "$d/sheet.json" ] || [ -f "$d/roster.json" ] || [ "$has_key" -eq 1 ] || [ -e "$marker" ] || return 0
   tmp="$d/deliver"
   rm -rf "$tmp"
   private_mkdir "$d/deliver"
@@ -321,7 +325,15 @@ pl_deliver_sheet() {
   fi
   rm -rf "$tmp"
   case $rc in
-    0) return 0 ;;
+    0)
+      # The marker follows the volume: present while a key may be there, gone once it was deleted.
+      if [ "$has_key" -eq 1 ]; then
+        { : > "$marker" && chmod 600 "$marker"; } || die 1 ik_deliver_failed "$id"
+      else
+        rm -f "$marker" || die 1 ik_deliver_failed "$id"
+      fi
+      return 0
+      ;;
     2) die 1 sheet_bad "$id" check ;;
     3) die 1 sheet_bad "$id" roster ;;
     4) die 1 roster_failed "$id" ;;

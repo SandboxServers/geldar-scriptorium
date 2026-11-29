@@ -5,12 +5,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { bashExe, bashPath, launchers, repoRoot, run, runLib } from './harness.ts';
 import { composeEnvs, ID, setup, T, vol } from './player-support.ts';
 
@@ -248,7 +249,7 @@ for (const l of launchers) {
     }
     const flagValues = (c: string[], flag: string) =>
       c.flatMap((x, i) => (c[i - 1] === flag ? [x] : []));
-    const NOTICE = /no instinct key is stored/;
+    const NOTICE = /the host has no instinct key/;
 
     it('a key and no sheet: the delivery container still runs, with the key only, and installs it', {
       timeout: T,
@@ -308,16 +309,140 @@ for (const l of launchers) {
       expect(readFileSync(join(w.volDir(), 'key'), 'utf8')).toBe(newer);
     });
 
-    it('no key on the host: nothing runs and a key already in the volume is kept', {
+    const marker = (w: ReturnType<typeof world>) => join(w.s.p.stateDir, 'instinct-key.delivered');
+
+    it('a player that never had a key and has no sheet runs no delivery container', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      const r = w.go('start', ID);
+      expect(r.status, r.stderr).toBe(0);
+      expect(w.helperRuns()).toEqual([]);
+      expect(existsSync(marker(w))).toBe(false);
+    });
+
+    it('the volume copy mirrors the host: gone from the host means deleted at the next start and restart', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
+      expect(w.go('start', ID).status).toBe(0);
+      expect(readFileSync(join(w.volDir(), 'key'), 'utf8')).toBe(`${KEY}\n`);
+      expect(existsSync(marker(w))).toBe(true);
+      // The operator deletes the host key by hand; no sheet, no roster: the container must still run.
+      rmSync(w.stored);
+      const r = w.go('restart', ID);
+      expect(r.status, r.stderr).toBe(0);
+      expect(w.helperRuns()).toHaveLength(2);
+      expect(existsSync(join(w.volDir(), 'key'))).toBe(false);
+      expect(existsSync(marker(w))).toBe(false);
+      // Once deleted, a further start runs no container for this player.
+      expect(w.go('start', ID).status).toBe(0);
+      expect(w.helperRuns()).toHaveLength(2);
+    });
+
+    it('with a sheet and no host key the volume copy is deleted too, and the sheet is delivered', {
       timeout: T,
     }, () => {
       const w = world();
       mkdirSync(w.volDir(), { recursive: true });
       writeFileSync(join(w.volDir(), 'key'), `${KEY}\n`);
+      writeFileSync(join(w.s.p.stateDir, 'roster.json'), '{"players":[]}\n', { mode: 0o600 });
       const r = w.go('start', ID);
       expect(r.status, r.stderr).toBe(0);
-      expect(w.helperRuns()).toEqual([]);
+      expect(existsSync(join(w.volDir(), 'key'))).toBe(false);
+      expect(existsSync(join(w.volDir(), 'roster.json'))).toBe(true);
+    });
+
+    it('instinct-key --remove deletes the host key, says when the copies go, and the next restart deletes the volume copy', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
+      expect(w.go('start', ID).status).toBe(0);
+      const rm = w.go('instinct-key', '--remove');
+      expect(rm.status, rm.stderr).toBe(0);
+      expect(rm.stderr).toMatch(/next start or restart/);
+      expect(rm.stderr).toMatch(/running supervisor keeps/);
+      expect(existsSync(w.stored)).toBe(false);
       expect(readFileSync(join(w.volDir(), 'key'), 'utf8')).toBe(`${KEY}\n`);
+      const st = w.go('instinct-key', '--status');
+      expect(st.status).toBe(1);
+      expect(st.stdout.replace(/\r/g, '')).toBe('present no\nvalid no\n');
+      expect(w.go('restart', ID).status).toBe(0);
+      expect(existsSync(join(w.volDir(), 'key'))).toBe(false);
+      const again = w.go('instinct-key', '--remove');
+      expect(again.status).toBe(0);
+      expect(again.stderr).toMatch(/No instinct key is stored/);
+      expect(w.go('instinct-key', '--remove', 'extra').status).toBe(2);
+    });
+
+    it('--remove also removes an invalid or linked stored key, and refuses a folder', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, 'short\n', { mode: 0o600 });
+      expect(w.go('instinct-key', '--remove').status).toBe(0);
+      expect(existsSync(w.stored)).toBe(false);
+      mkdirSync(w.stored);
+      const r = w.go('instinct-key', '--remove');
+      expect(r.status).toBe(1);
+      expect(existsSync(w.stored)).toBe(true);
+    });
+
+    // The helper's exit codes 5 and 6, reached with a stand-in tool that makes the script itself refuse or fail
+    // (the host check agrees with the script, so a real bad key never gets that far).
+    function withBrokenTool(w: ReturnType<typeof world>, tool: string, body: string) {
+      const dir = join(w.s.w.root, `broken-${tool}`);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, tool), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      return { ...w.env, FAKE_CHOWN_BIN: `${bashPath(dir)}:${w.env.FAKE_CHOWN_BIN}` };
+    }
+
+    it('helper exit 5 (the container refuses the key): ik_deliver_bad, nothing started', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
+      // tr that prints nothing: the script counts no printable characters and refuses.
+      const env = withBrokenTool(w, 'tr', 'exit 0');
+      const r = run(l, ['start', ID], { env });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/refused by the delivery check/);
+      expect(w.upCalls()).toEqual([]);
+      expect(existsSync(join(w.volDir(), 'key'))).toBe(false);
+      expect(existsSync(marker(w))).toBe(false);
+      expect(existsSync(join(w.s.p.stateDir, 'deliver'))).toBe(false);
+      clean(r);
+    });
+
+    it('helper exit 6 (the copy cannot be installed): ik_deliver_failed, nothing started', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
+      const env = withBrokenTool(w, 'chmod', 'exit 1');
+      const r = run(l, ['restart', ID], { env });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/could not be delivered/);
+      expect(w.upCalls()).toEqual([]);
+      expect(existsSync(marker(w))).toBe(false);
+      expect(existsSync(join(w.s.p.stateDir, 'deliver'))).toBe(false);
+      clean(r);
+    });
+
+    it('helper exit 6 when the stale copy cannot be deleted keeps the marker', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
+      expect(w.go('start', ID).status).toBe(0);
+      rmSync(w.stored);
+      const env = withBrokenTool(w, 'rm', 'exit 1');
+      const r = run(l, ['restart', ID], { env });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/could not be delivered/);
+      expect(existsSync(marker(w))).toBe(true);
     });
 
     it('a stored key that is not valid stops the start before any helper or compose', {
@@ -412,7 +537,8 @@ for (const l of launchers) {
 // folders: its own check refuses what the host check would, so a swapped file cannot slip a bad key in.
 describe('the delivery script checks the key itself', () => {
   const read = (name: string) => readFileSync(join(repoRoot, 'launcher', 'lib', name), 'utf8');
-  const script = (text: string) => /SHEET_DELIVER\s*=\s*'([^']*)'/.exec(text)?.[1] ?? '';
+  // The whole assignment line: from the opening quote to the last quote on the line, so a stray quote inside shows.
+  const script = (text: string) => /SHEET_DELIVER\s*=\s*'(.*)'\s*$/m.exec(text)?.[1] ?? '';
 
   it('is the same text in both launchers and holds no double quote', () => {
     const sh = script(read('sheet.sh'));
@@ -420,24 +546,38 @@ describe('the delivery script checks the key itself', () => {
     expect(script(read('sheet.ps1'))).toBe(sh);
     expect(sh).not.toContain('"');
     // No single quote (it sits inside one) and no backslash: the helper's argument passes through shells and shims.
-    expect(sh.includes("'") || sh.includes(String.fromCharCode(92))).toBe(false);
+    expect(sh.includes("'")).toBe(false);
+    expect(sh.includes(String.fromCharCode(92))).toBe(false);
     expect(sh).toContain('/vol/instinct/key');
   });
 
-  const sh = bashExe ? it : it.skip;
+  // The container's sh is dash: the script runs under bash and, where it exists (Linux CI), under dash too.
+  const dash = spawnSync('dash', ['-c', 'exit 0']).status === 0 ? 'dash' : null;
+  const shells: [string, string][] = [];
+  if (bashExe) shells.push(['bash', bashExe]);
+  if (dash) shells.push(['dash', dash]);
+  const roots: string[] = [];
+  afterAll(() => {
+    for (const r of roots) rmSync(r, { recursive: true, force: true });
+  });
   /** Runs the script with /in and /vol mapped to folders; chown is a no-op stand-in. */
-  function deliver(body: Buffer | null, link = false) {
+  function deliver(shell: string, body: Buffer | null, link = false, stale = false) {
     const root = join(
       repoRoot,
       'node_modules',
       '.cache',
       `ik-${process.pid}-${Math.random().toString(36).slice(2)}`,
     );
+    roots.push(root);
     const inDir = join(root, 'in');
     const volDir = join(root, 'vol');
     const bin = join(root, 'bin');
     for (const d of [inDir, volDir, bin]) mkdirSync(d, { recursive: true });
     writeFileSync(join(bin, 'chown'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    if (stale) {
+      mkdirSync(join(volDir, 'instinct'), { recursive: true });
+      writeFileSync(join(volDir, 'instinct', 'key'), 'STALE');
+    }
     if (body !== null) {
       if (link) {
         writeFileSync(join(root, 'real'), body);
@@ -452,7 +592,7 @@ describe('the delivery script checks the key itself', () => {
       .replaceAll('/vol ', `${bashPath(volDir)} `);
     // The script goes in as a file: a command-line argument would pass through Windows quoting.
     writeFileSync(join(root, 'deliver.sh'), text);
-    const r = spawnSync(bashExe as string, [bashPath(join(root, 'deliver.sh'))], {
+    const r = spawnSync(shell, [bashPath(join(root, 'deliver.sh'))], {
       env: { ...process.env, PATH: `${bashPath(bin)}:${process.env.PATH ?? ''}` },
       encoding: 'utf8',
     });
@@ -463,30 +603,45 @@ describe('the delivery script checks the key itself', () => {
     };
   }
 
-  sh('installs a good key, with or without the trailing newline', () => {
-    for (const body of [`${KEY}\n`, KEY, a(32), a(256), `${a(255)}\n`]) {
-      const r = deliver(Buffer.from(body));
-      expect(r.status, `${body.length} ${r.out}`).toBe(0);
-      expect(readFileSync(r.keyFile, 'utf8')).toBe(body);
-    }
-  });
+  describe.each(shells)('under %s', (_, shell) => {
+    it('installs a good key, with or without the trailing newline', () => {
+      for (const body of [`${KEY}\n`, KEY, a(32), a(256), `${a(255)}\n`]) {
+        const r = deliver(shell, Buffer.from(body));
+        expect(r.status, `${body.length} ${r.out}`).toBe(0);
+        expect(readFileSync(r.keyFile, 'utf8')).toBe(body);
+      }
+    });
 
-  sh.each(BAD)('refuses %s with exit 5 and installs nothing', (_, body) => {
-    const r = deliver(body);
-    expect(r.status).toBe(5);
-    expect(existsSync(r.keyFile)).toBe(false);
-    expect(r.out).not.toContain(KEY);
-  });
+    it.each(BAD)('refuses %s with exit 5 and installs nothing', (_, body) => {
+      const r = deliver(shell, body);
+      expect(r.status).toBe(5);
+      expect(existsSync(r.keyFile)).toBe(false);
+      expect(r.out).not.toContain(KEY);
+    });
 
-  it.skipIf(win)('refuses a link with exit 5', () => {
-    const r = deliver(Buffer.from(`${KEY}\n`), true);
-    expect(r.status).toBe(5);
-    expect(existsSync(r.keyFile)).toBe(false);
-  });
+    it('a refused key leaves an older copy where it was (the host check stops the start first)', () => {
+      const r = deliver(shell, Buffer.from(a(5)), false, true);
+      expect(r.status).toBe(5);
+      expect(readFileSync(r.keyFile, 'utf8')).toBe('STALE');
+    });
 
-  sh('with no staged key it installs none', () => {
-    const r = deliver(null);
-    expect(r.status).toBe(0);
-    expect(existsSync(r.keyFile)).toBe(false);
+    it.skipIf(win)('refuses a link with exit 5', () => {
+      const r = deliver(shell, Buffer.from(`${KEY}\n`), true);
+      expect(r.status).toBe(5);
+      expect(existsSync(r.keyFile)).toBe(false);
+    });
+
+    it('with no staged key it installs none and deletes a stale copy', () => {
+      expect(existsSync(deliver(shell, null).keyFile)).toBe(false);
+      const r = deliver(shell, null, false, true);
+      expect(r.status, r.out).toBe(0);
+      expect(existsSync(r.keyFile)).toBe(false);
+    });
+
+    it('a newer key replaces an older copy', () => {
+      const r = deliver(shell, Buffer.from(KEY), false, true);
+      expect(r.status, r.out).toBe(0);
+      expect(readFileSync(r.keyFile, 'utf8')).toBe(KEY);
+    });
   });
 });

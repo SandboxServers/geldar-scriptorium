@@ -634,12 +634,12 @@ What to do. Check that the state folder exists and has room, then run the comman
 ### ik_status_bad
 What it means. A key file is stored but it is not valid, and the message names the rule it breaks.
 Why it is safe. It is information only. The instinct step makes no world call without a valid key.
-What to do. Replace it with instinct-key set --file, or remove the stored file.
+What to do. Replace it with instinct-key set --file, or delete it with instinct-key --remove.
 
 ### ik_stored_bad
 What it means. Start or restart found a stored instinct key that does not pass the check (the message names the rule), so it did not start the player.
 Why it is safe. The check ran before any container or compose call, so nothing was started or changed.
-What to do. Run instinct-key set --file with a good key file, or delete the stored key, then start again.
+What to do. Run instinct-key set --file with a good key file, or delete it with instinct-key --remove, then start again.
 
 ### ik_deliver_bad
 What it means. The helper container refused the staged instinct key when it checked it again before installing it.
@@ -651,9 +651,19 @@ What it means. The helper container could not install the instinct key in the su
 Why it is safe. The key is installed through a temporary file and a rename, so an old key is not half-replaced, and the player was not started.
 What to do. Check that Docker is running and the kit image is present, then start again.
 
+### ik_removed
+What it means. The instinct key was deleted from this host.
+Why it is safe. Nothing was started or stopped. Each player's copy in its supervisor volume is deleted at that player's next start or restart; until then a running supervisor keeps using the key it already has.
+What to do. Restart the players that should stop using the key, and remove the key from the world's key file too.
+
+### ik_remove_none
+What it means. No instinct key was stored on this host.
+Why it is safe. Nothing was changed.
+What to do. Nothing is needed.
+
 ### ik_missing
-What it means. GELDAR_INSTINCT is on for this player but the host has no instinct key, so the step will not run: it reports no_key, makes no call to the world, and the model runs as usual.
-Why it is safe. It is a notice only; the start went ahead. Without a key the step never reads the world, so it cannot disturb the model's events.
+What it means. GELDAR_INSTINCT is on for this player but the host has no instinct key, so any copy in the supervisor volume was deleted at this start and the step will not run: it reports no_key, makes no call to the world, and the model runs as usual.
+Why it is safe. It is a notice only; the start went ahead. The volume copy mirrors the host, so without a host key the step has no key and never reads the world. A supervisor that was already running keeps the key it had until this start or restart replaced its containers.
 What to do. Store a key with instinct-key set --file, put the same key in the world's key file, then restart. Or turn the step off with setting.
 
 ### dev_world_bad

@@ -81,9 +81,15 @@ Where it lives: the launcher keeps it at `<state>/instinct-key` (mode 0600, dire
 host-wide `settings.env`, outside `pub/` and outside every player folder). One key serves every player on the host.
 `start` and `restart` deliver it, with the same throwaway no-network container as the sheet, to
 `/vol/instinct/key` in the supervisor volume (mode 0600, owner 1001), even when the player has no sheet or roster.
-Delivery installs the key when the host has one and never deletes: removing the host key does not remove the copy
-already in a supervisor volume. If `GELDAR_INSTINCT` is on (from a settings file or the shell) and the host has no key,
-`start` and `restart` print a notice and carry on.
+The supervisor volume's copy mirrors the host key at every `start` and `restart`, whether or not the step is on: a host
+key is installed (a newer one replaces the older), and with no host key the copy in the volume is deleted by the same
+container. `geldar-play instinct-key --remove` deletes the host key; it does not reach into a volume, so each player's
+copy goes at its next `start` or `restart`, and until then a running supervisor keeps using the key it has. To revoke a
+key at once, remove it and restart the players, and take it out of the world's key file. A marker file
+`<state>/<id>/instinct-key.delivered` (0600) records that a copy may be in the player's volume; it lets `start` run the
+delivery container to delete a stale copy for a player that has no sheet or roster, while a player that never had a key
+still runs no container. If `GELDAR_INSTINCT` is on and the host has no key, `start` and `restart` print a notice and
+carry on.
 
 The step reads `<GELDAR_INSTINCT_STATE>/key` once per run. With no key, or a key that breaks a rule, the step makes no
 world call at all (no connection, no wait) and returns a pass with the reason `no_key`; the model runs as usual. The
