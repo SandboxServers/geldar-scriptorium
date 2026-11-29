@@ -108,11 +108,14 @@ describe('package-launcher', () => {
       ...launcher('lib'),
       ...launcher('messages.d'),
       ...launcher('config'),
+      `${PREFIX}/share/compose/player.yml`,
       `${PREFIX}/share/compose/session.yml`,
       `${PREFIX}/share/proxy/squid.conf`,
       `${PREFIX}/share/proxy/allowlist-vendor.txt`,
       `${PREFIX}/share/proxy/world-ports-default.txt`,
       `${PREFIX}/share/proxy/harness-default.txt`,
+      `${PREFIX}/share/proxy/squid-keeper.conf`,
+      `${PREFIX}/share/proxy/allowlist-keeper.txt`,
       `${PREFIX}/share/troubleshooting.md`,
     ].sort();
     expect(got).toEqual(expected);
