@@ -1,6 +1,9 @@
 # Vendor hosts the Claude Code CLI needs (exact hosts, no subdomains).
+# The GitHub Copilot driver (geldar-copilot) uses api.github.com and api.enterprise.githubcopilot.com for an enterprise plan; a plan of another kind may need its own api.<plan>.githubcopilot.com host (check the proxy log for denied hosts).
 api.anthropic.com
 claude.ai
 platform.claude.com
 api.openai.com
 auth.openai.com
+api.enterprise.githubcopilot.com
+api.github.com

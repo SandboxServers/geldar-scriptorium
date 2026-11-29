@@ -72,6 +72,11 @@ describe('squid policy (structure)', () => {
     expect(vendorProblems(vendor)).toEqual([]);
   }, 120_000);
 
+  it('the vendor allowlist carries the Copilot driver hosts', () => {
+    expect(vendor).toContain('api.github.com\n');
+    expect(vendor).toContain('api.enterprise.githubcopilot.com\n');
+  });
+
   it('a config that allows all before deny all is rejected by the same checker', () => {
     const variant = conf.replace(
       'http_access deny all',
