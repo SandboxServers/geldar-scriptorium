@@ -375,7 +375,7 @@ describe.each(forGroup('pre'))('pre ($name)', (launcher) => {
   timingIt(
     '13. a hung helper or pull is bounded and leaves nothing behind',
     () => {
-      // The stand-ins sleep far longer than the 30 s bound, so only the bound ends them, and each
+      // The stand-ins sleep far longer than the 5 s bound, so only the bound ends them, and each
       // records its child pid so the test can prove nothing is left running.
       const pids: string[] = [];
       const pidsIn = (file: string) =>
@@ -400,9 +400,9 @@ describe.each(forGroup('pre'))('pre ($name)', (launcher) => {
         const r = prep(launcher, w, p, 'play', {
           FAKE_ROLE_SLEEP: '200',
           FAKE_PIDFILE: bashPath(pf),
-          GELDAR_HELPER_TIMEOUT_SEC: '30',
+          GELDAR_HELPER_TIMEOUT_SEC: '5',
         });
-        expect(Date.now() - t0).toBeLessThan(90_000);
+        expect(Date.now() - t0).toBeLessThan(45_000);
         expect(r.status).toBe(1);
         waitForPids(pf);
         const a = pidsIn(pf);
@@ -427,9 +427,9 @@ describe.each(forGroup('pre'))('pre ($name)', (launcher) => {
           FAKE_GIT_SLEEP_ON: 'pull',
           FAKE_GIT_SLEEP_SEC: '200',
           FAKE_PIDFILE: bashPath(pf2),
-          GELDAR_HELPER_TIMEOUT_SEC: '30',
+          GELDAR_HELPER_TIMEOUT_SEC: '5',
         });
-        expect(Date.now() - t1).toBeLessThan(90_000);
+        expect(Date.now() - t1).toBeLessThan(45_000);
         expect(s.status).toBe(1);
         expect(s.stderr).toContain('Could not bring pullhang up to date');
         expect(s.stderr).toContain('(timed out)');

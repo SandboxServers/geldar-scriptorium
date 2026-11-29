@@ -74,21 +74,67 @@ function pwshWorks(): boolean {
   return false;
 }
 
-function detect(): Launcher[] {
+/** A CI value that demands the shells: set and not empty, 0 or false. */
+export function ciRequiresShells(ci: string | undefined): boolean {
+  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
+}
+
+/**
+ * What to do about a shell: 'use' it, 'skip' its suites quietly (not CI), or 'fail' loudly.
+ * An unusable shell in CI used to give an empty launcher list, so its test files registered
+ * no tests ("No test suite found") and the failure named nothing.
+ */
+export function shellDecision(usable: boolean, ci: string | undefined): 'use' | 'skip' | 'fail' {
+  if (usable) return 'use';
+  return ciRequiresShells(ci) ? 'fail' : 'skip';
+}
+
+export interface ShellProbes {
+  bash: string | undefined;
+  hasPs1: boolean;
+  pwshWorks: () => boolean;
+}
+
+/** The launcher list for the probe results. In CI an unusable shell throws a plain Error naming it. */
+export function detectLaunchers(ci: string | undefined, probes: ShellProbes): Launcher[] {
   const found: Launcher[] = [];
-  if (bashExe) {
+  if (shellDecision(Boolean(probes.bash), ci) === 'fail') {
+    throw new Error('launcher tests: CI is set but bash is not usable, so no bash suite would run');
+  }
+  if (probes.bash) {
     found.push({
       name: 'bash',
-      command: bashExe,
+      command: probes.bash,
       prefix: [],
       entry: join(repoRoot, 'launcher', 'geldar-play'),
     });
-    console.info(`launcher tests: bash is ${bashExe}`);
   }
-  const ps1 = join(repoRoot, 'launcher', 'geldar-play.ps1');
-  if (existsSync(ps1) && pwshWorks()) {
-    found.push({ name: 'pwsh', command: 'pwsh', prefix: ['-NoProfile', '-File'], entry: ps1 });
+  if (probes.hasPs1) {
+    const d = shellDecision(probes.pwshWorks(), ci);
+    if (d === 'fail') {
+      throw new Error(
+        'launcher tests: CI is set but pwsh did not answer a trivial command (3 tries of 60 s), so no pwsh suite would run',
+      );
+    }
+    if (d === 'use') {
+      found.push({
+        name: 'pwsh',
+        command: 'pwsh',
+        prefix: ['-NoProfile', '-File'],
+        entry: join(repoRoot, 'launcher', 'geldar-play.ps1'),
+      });
+    }
   }
+  return found;
+}
+
+function detect(): Launcher[] {
+  const found = detectLaunchers(process.env.CI, {
+    bash: bashExe,
+    hasPs1: existsSync(join(repoRoot, 'launcher', 'geldar-play.ps1')),
+    pwshWorks,
+  });
+  if (bashExe) console.info(`launcher tests: bash is ${bashExe}`);
   return found;
 }
 

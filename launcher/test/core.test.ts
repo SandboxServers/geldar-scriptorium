@@ -13,6 +13,8 @@ import {
   bashExe,
   bashPath,
   childEnv,
+  ciRequiresShells,
+  detectLaunchers,
   forGroup,
   git,
   type Launcher,
@@ -23,6 +25,7 @@ import {
   run,
   runBash,
   runLib,
+  shellDecision,
 } from './harness.ts';
 import { enabled, testOnlyGroups } from './parity.ts';
 import { timingIt } from './timing.ts';
@@ -52,9 +55,6 @@ function envOf(launcher: Launcher, world: ReturnType<typeof makeWorld>, extra = 
 
 const win = process.platform === 'win32';
 
-function ciRequiresShells(ci: string | undefined): boolean {
-  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
-}
 const groupLaunchers: Record<string, Launcher[]> = Object.fromEntries(
   [...new Set([...enabled.bash, ...enabled.pwsh])].map((g) => [g, forGroup(g)]),
 );
@@ -477,7 +477,7 @@ describe('core (files)', () => {
     }
   }, 60_000);
 
-  it('launchers: bash is present, and a missing shell is a failure in CI', () => {
+  it('every parity group has a launcher in CI (a missing shell throws at import), and locally it warns', () => {
     const names = launchers.map((l) => l.name);
     if (!ciRequiresShells(process.env.CI)) {
       // Locally a missing shell is skipped visibly, never passed vacuously.
@@ -487,8 +487,6 @@ describe('core (files)', () => {
         console.warn('SKIPPED: pwsh is missing, pwsh groups did not run');
       return;
     }
-    expect(names).toContain('bash');
-    if (existsSync(join(repoRoot, 'launcher', 'geldar-play.ps1'))) expect(names).toContain('pwsh');
     for (const g of Object.keys(groupLaunchers)) {
       expect(groupLaunchers[g]?.length, `group ${g} has no launcher in CI`).toBeGreaterThan(0);
     }
@@ -498,5 +496,46 @@ describe('core (files)', () => {
     for (const v of ['true', '1', 'yes', 'TRUE']) expect(ciRequiresShells(v), v).toBe(true);
     for (const v of [undefined, '', '0', 'false'])
       expect(ciRequiresShells(v), String(v)).toBe(false);
+  }, 60_000);
+
+  it('detectLaunchers throws a plain Error naming the shell in CI and skips quietly elsewhere', () => {
+    const ok = () => true;
+    const bad = () => false;
+    const probes = (bash: string | undefined, pwshWorks: () => boolean) => ({
+      bash,
+      hasPs1: true,
+      pwshWorks,
+    });
+    expect(() => detectLaunchers('true', probes('/bin/bash', bad))).toThrow(/pwsh/);
+    expect(() => detectLaunchers('1', probes(undefined, ok))).toThrow(/bash/);
+    expect(detectLaunchers('true', probes('/bin/bash', ok)).map((l) => l.name)).toEqual([
+      'bash',
+      'pwsh',
+    ]);
+    expect(detectLaunchers(undefined, probes('/bin/bash', bad)).map((l) => l.name)).toEqual([
+      'bash',
+    ]);
+    expect(detectLaunchers('', probes(undefined, bad))).toEqual([]);
+    expect(
+      detectLaunchers('true', { bash: '/bin/bash', hasPs1: false, pwshWorks: bad }).map(
+        (l) => l.name,
+      ),
+    ).toEqual(['bash']);
+    let err: unknown;
+    try {
+      detectLaunchers('true', probes('/bin/bash', bad));
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(Error);
+    expect(typeof (err as Error).message).toBe('string');
+  }, 60_000);
+
+  it('an unusable shell fails loudly in CI and is skipped quietly elsewhere', () => {
+    expect(shellDecision(true, 'true')).toBe('use');
+    expect(shellDecision(true, undefined)).toBe('use');
+    for (const ci of ['true', '1', 'yes']) expect(shellDecision(false, ci), ci).toBe('fail');
+    for (const ci of [undefined, '', '0', 'false'])
+      expect(shellDecision(false, ci), String(ci)).toBe('skip');
   }, 60_000);
 });
