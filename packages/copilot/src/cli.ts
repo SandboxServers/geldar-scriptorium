@@ -2,27 +2,11 @@ import { readFileSync } from 'node:fs';
 import { CopilotClient } from '@github/copilot-sdk';
 import { CopilotError, CREDENTIAL_DIR, readConfig, readSecrets } from './config.ts';
 import { readBounded } from './files.ts';
+import { proxyEnv } from './proxy-env.ts';
 import { runWaking } from './run.ts';
 import { sessionConfig } from './session.ts';
 
 const ROOT = '/player';
-
-/** The egress proxy settings only: the session container has no other route out, and nothing else is passed on. */
-function proxyEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const k of [
-    'HTTPS_PROXY',
-    'HTTP_PROXY',
-    'NO_PROXY',
-    'https_proxy',
-    'http_proxy',
-    'no_proxy',
-  ]) {
-    const v = env[k];
-    if (v !== undefined && v !== '') out[k] = v;
-  }
-  return out;
-}
 
 /** The player's own words for this waking: the repo rules and the play skill, plus how tools are named. */
 function playInstructions(): string {

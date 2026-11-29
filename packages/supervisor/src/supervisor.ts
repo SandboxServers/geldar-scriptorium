@@ -665,6 +665,8 @@ export class Supervisor {
         file: 'sh',
         args: ['-c', wrapperLine(s)],
         stdoutPath: this.path(`session-${n}.jsonl`),
+        // The Copilot driver prints plain refusals to stderr; keep them for the cycle log.
+        ...(s.harness === 'copilot' ? { stderrPath: this.path(`session-${n}.err`) } : {}),
         promptPath,
         ...(paramsPath === null ? {} : { paramsPath }),
       }),

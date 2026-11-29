@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -135,6 +143,34 @@ if (pwsh) {
         expect(dumped).toMatch(/^GELDAR_WORLD_PORTS=.*allowlist-world-ports\.txt$/m);
         expect(existsSync(out)).toBe(true);
       });
+
+    it('a pre-existing pub/ without the harness file gets it, and the env names it', {
+      timeout: T,
+    }, () => {
+      const w = makeWorld();
+      const p = makePlayer(w, { id: 'abc' });
+      setUrl(w, p.clone, URL);
+      const dump = join(w.root, 'dump.sh');
+      writeFileSync(dump, 'env > "$FAKE_OUT"\n');
+      const out = join(w.root, 'env-dump.txt');
+      const env = {
+        ...w.envPwsh,
+        GELDAR_SHARE: share(BASE, '18443'),
+        FAKE_SESSION: bashPath(dump),
+        FAKE_OUT: bashPath(out),
+      };
+      expect(run(pwsh, ['__prepare', 'abc', 'play'], { env, timeoutMs: T }).status).toBe(0);
+      expect(run(pwsh, ['__session', 'abc', 'play'], { env, timeoutMs: T }).status).toBe(0);
+      const f = join(p.stateDir, 'pub', 'allowlist-harness.txt');
+      rmSync(f);
+      rmSync(out);
+      const again = run(pwsh, ['__session', 'abc', 'play'], { env, timeoutMs: T });
+      expect(again.status, again.stderr).toBe(0);
+      expect(readFileSync(f, 'utf8')).toMatch(/^# No hosts/);
+      expect(readFileSync(out, 'utf8')).toMatch(
+        /^GELDAR_HARNESS_ALLOWLIST=.*allowlist-harness\.txt$/m,
+      );
+    });
 
     it('fails closed when Get-WorldConf is not defined', { timeout: T }, () => {
       const lib = join(repoRoot, 'launcher', 'lib', 'player.ps1').replace(/'/g, "''");
