@@ -616,6 +616,56 @@ What it means. A settings file turns the instinct step on for this player, so th
 Why it is safe. It is information only. The step is off unless a file or the shell turns it on.
 What to do. To turn it off, run setting <id> --unset GELDAR_INSTINCT (or set it to off) and restart.
 
+### ik_set
+What it means. The instinct key was stored in the state folder. The message names the file, never the key.
+Why it is safe. The file is owner-only, and the key text was not printed or logged.
+What to do. Nothing is needed. The key goes to the supervisor at the next start or restart. The world must hold the same key in its own key file.
+
+### ik_bad
+What it means. The key file you gave was refused, and the message names the rule: a link or a file that is not plain, a second hard link or another owner, a file over 256 bytes, a NUL byte, a byte-order mark, a space at either end, a character that is not printable ASCII (0x21 to 0x7e, so no space inside either), or fewer than 32 characters. One newline at the end is allowed. The link, owner and file-type checks run on Linux and macOS, not on Windows.
+Why it is safe. The file is checked before anything is written, so the stored key, if any, is unchanged. The message never repeats the key.
+What to do. Put the key alone in a plain file (32 or more characters from ! to ~, no spaces), then run instinct-key set --file again.
+
+### ik_failed
+What it means. The instinct key could not be written, or the new copy did not pass the check.
+Why it is safe. The old key is replaced only when the new one is complete, so nothing was changed.
+What to do. Check that the state folder exists and has room, then run the command again.
+
+### ik_status_bad
+What it means. A key file is stored but it is not valid, and the message names the rule it breaks.
+Why it is safe. It is information only. The instinct step makes no world call without a valid key.
+What to do. Replace it with instinct-key set --file, or delete it with instinct-key --remove.
+
+### ik_stored_bad
+What it means. Start or restart found a stored instinct key that does not pass the check (the message names the rule), so it did not start the player.
+Why it is safe. The check ran before any container or compose call, so nothing was started or changed.
+What to do. Run instinct-key set --file with a good key file, or delete it with instinct-key --remove, then start again.
+
+### ik_deliver_bad
+What it means. The helper container refused the staged instinct key when it checked it again before installing it.
+Why it is safe. Nothing was installed and the player was not started.
+What to do. Run instinct-key --status, replace the key with instinct-key set --file if it is not valid, then start again.
+
+### ik_deliver_failed
+What it means. The helper container could not install the instinct key in the supervisor volume.
+Why it is safe. The key is installed through a temporary file and a rename, so an old key is not half-replaced, and the player was not started.
+What to do. Check that Docker is running and the kit image is present, then start again.
+
+### ik_removed
+What it means. The instinct key was deleted from this host.
+Why it is safe. Nothing was started or stopped. Each player's copy in its supervisor volume is deleted at that player's next start or restart; until then a running supervisor keeps using the key it already has.
+What to do. Restart the players that should stop using the key, and remove the key from the world's key file too.
+
+### ik_remove_none
+What it means. No instinct key was stored on this host.
+Why it is safe. Nothing was changed.
+What to do. Nothing is needed.
+
+### ik_missing
+What it means. GELDAR_INSTINCT is on for this player but the host has no instinct key, so any copy in the supervisor volume was deleted at this start and the step will not run: it reports no_key, makes no call to the world, and the model runs as usual. When the step is on the delivery container runs at every start and restart, even with no key, sheet or marker, so a lost marker cannot keep an old copy alive.
+Why it is safe. It is a notice only; the start went ahead. The volume copy mirrors the host, so without a host key the step has no key and never reads the world. `start` on a player that is already running is `up -d` and does not recreate its containers, so a running supervisor keeps its already-started waking, and the key it read, until a `restart` recreates them.
+What to do. Store a key with instinct-key set --file, put the same key in the world's key file, then restart. Or turn the step off with setting.
+
 ### dev_world_bad
 What it means. GELDAR_DEV_MCP_URL is set, but it is not exactly `http://host.docker.internal:PORT/p/ID` with PORT from 1024 to 65535 and no leading zero.
 Why it is safe. The launcher refused before any lock, state or Docker call, so nothing ran.

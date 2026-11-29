@@ -193,28 +193,28 @@ describe('observe calls wait only', () => {
   it('sends max_seconds 5 and the cursor when there is one', async () => {
     const world = fakeWorld([waitReply()]);
     const obs = await observe(world, 'c_7');
-    expect(world.calls).toEqual([['wait', { max_seconds: 5, cursor: 'c_7' }]]);
+    expect(world.calls).toEqual([['wait', { max_seconds: 5, cursor: 'c_7', peek: true }]]);
     expect(obs.cursor).toBe('c_8');
   });
 
   it('sends no cursor key on the first wake', async () => {
     const world = fakeWorld([waitReply()]);
     await observe(world, null);
-    expect(world.calls).toEqual([['wait', { max_seconds: 5 }]]);
+    expect(world.calls).toEqual([['wait', { max_seconds: 5, peek: true }]]);
   });
 
   it('sends no cursor key when the stored cursor does not match the contract shape', async () => {
     const world = fakeWorld([waitReply()]);
     await observe(world, 'c-9');
-    expect(world.calls).toEqual([['wait', { max_seconds: 5 }]]);
+    expect(world.calls).toEqual([['wait', { max_seconds: 5, peek: true }]]);
   });
 
   it('retries once with no cursor on bad_cursor, and gives the new cursor', async () => {
     const world = fakeWorld([new Error(BAD_CURSOR), waitReply()]);
     const obs = await observe(world, 'c_99');
     expect(world.calls).toEqual([
-      ['wait', { max_seconds: 5, cursor: 'c_99' }],
-      ['wait', { max_seconds: 5 }],
+      ['wait', { max_seconds: 5, cursor: 'c_99', peek: true }],
+      ['wait', { max_seconds: 5, peek: true }],
     ]);
     expect(obs.cursor).toBe('c_8');
   });

@@ -73,6 +73,7 @@ function volume(): { stateDir: string; workspace: string } {
   mkdirSync(join(workspace, 'memory'), { recursive: true });
   writeFileSync(join(workspace, 'memory', 'goals.md'), `- ${GOAL}\n`);
   writeFileSync(join(stateDir, 'sheet.json'), STANDARD_SHEET, { mode: 0o600 });
+  writeFileSync(join(stateDir, 'key'), 'k'.repeat(40), { mode: 0o600 });
   return { stateDir, workspace };
 }
 

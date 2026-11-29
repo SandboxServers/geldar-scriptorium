@@ -1,0 +1,10 @@
+ik_set	The instinct key was stored (%s). It is delivered to the supervisor at the next start or restart.
+ik_bad	The instinct key file was refused: %s. Nothing was changed.
+ik_failed	The instinct key could not be written. Nothing was changed.
+ik_status_bad	The stored instinct key is not valid: %s. Replace it with: geldar-play instinct-key set --file <path>
+ik_stored_bad	The stored instinct key was refused (%s), so %s was not started. Replace it with: geldar-play instinct-key set --file <path>
+ik_deliver_bad	The instinct key of %s was refused by the delivery check, so nothing was started. Replace it with: geldar-play instinct-key set --file <path>
+ik_deliver_failed	The instinct key of %s could not be delivered to the supervisor, so nothing was started. Check that Docker is running, then retry.
+ik_missing	GELDAR_INSTINCT is on for %s but the host has no instinct key, so any copy in the supervisor volume was deleted at this start and the step will not run (it reports no_key and the model runs as usual). A supervisor that is already running keeps its already-started waking, and the key it read, until a restart recreates its containers. Store a key with: geldar-play instinct-key set --file <path>
+ik_removed	The instinct key was removed from this host. The next start or restart of each player deletes its copy in the supervisor volume; until then a running supervisor keeps using the key it already has.
+ik_remove_none	No instinct key is stored on this host. Nothing was changed.

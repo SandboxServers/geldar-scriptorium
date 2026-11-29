@@ -24,6 +24,7 @@
     }
   ],
   "instinct": {
+    "key": "<KEY>",
     "last.json": "{\"v\":1,\"kind\":\"pass\",\"reason\":\"first_sighting\",\"forced\":true,\"rolls\":[]}\n",
     "sheet.json": "{\"version\":1,\"attributes\":{\"curiosity\":3,\"common_sense\":3,\"cleverness\":3,\"aggression\":3},\"alignment\":{\"law\":3,\"good\":3},\"op_modes\":{\"explorer\":3,\"farmer\":3,\"miner\":3,\"builder\":3,\"crafter\":3,\"warrior\":3,\"nitwit\":3}}",
     "state.json": "{\"v\":1,\"waking\":1,\"picks_in_a_row\":0,\"attempts\":{},\"tried\":{},\"seen\":[\"agent:ann\"],\"last_intent\":null,\"submitted\":null,\"habits\":{},\"pending_acts\":[],\"cursor\":null}\n"
@@ -53,7 +54,8 @@
     {
       "name": "wait",
       "args": {
-        "max_seconds": 5
+        "max_seconds": 5,
+        "peek": true
       }
     }
   ]

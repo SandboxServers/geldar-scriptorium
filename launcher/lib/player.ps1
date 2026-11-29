@@ -369,17 +369,31 @@ function Initialize-PlayerWorkspace([string]$Id) {
   Die 1 player_ws_failed $Id
 }
 
-# Send-PlayerSheet id: when the player has a stored sheet.json or roster.json, one throwaway kit container
-# with no network checks them and moves them into the supervisor volume's instinct folder (0600, owner
-# 1001). The container sees a read-only copy of the two files only, never the player's folder or workspace.
-# With neither file nothing runs. A refused file stops the start before compose is called (HC-26b).
+# Send-PlayerSheet id: when the player has a stored sheet.json or roster.json, or the host has a stored instinct
+# key, one throwaway kit container with no network checks them and moves them into the supervisor volume's
+# instinct folder (0600, owner 1001). The container sees a read-only copy of those files only, never the player's
+# folder or workspace. A refused file stops the start before compose is called (HC-26b). The volume's key
+# MIRRORS the host key at every start and restart: a host key is installed (replacing an older one), and with no
+# host key the volume copy is deleted by the same container. A marker file <id>/instinct-key.delivered, written
+# BEFORE a key is installed (kept on a refusal or a failed copy) and removed only after a successful delete, says a
+# copy may be in the volume. The container runs when there is a key, a sheet, a roster or a marker, and also
+# whenever the step is on (a lost marker cannot keep a stale key alive); with the step off and none of those, no
+# container runs.
 function Send-PlayerSheet([string]$Id) {
   $d = Get-PlayerDir $Id
+  $marker = Join-Path $d 'instinct-key.delivered'
   $sheet = Join-Path $d 'sheet.json'
   $roster = Join-Path $d 'roster.json'
   $hasSheet = Test-Path -LiteralPath $sheet -PathType Leaf
   $hasRoster = Test-Path -LiteralPath $roster -PathType Leaf
-  if (-not ($hasSheet -or $hasRoster)) { return }
+  $keyFile = Get-InstinctKeyFile
+  $hasKey = $false
+  if (Test-InstinctKeyPresent $keyFile) {
+    $why = Get-InstinctKeyWhy $keyFile
+    if ($why) { Die 1 ik_stored_bad $why $Id }
+    $hasKey = $true
+  }
+  if (-not ($hasSheet -or $hasRoster -or $hasKey -or (Test-Path -LiteralPath $marker) -or (Test-InstinctStepOn))) { return }
   $tmp = Join-Path $d 'deliver'
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   New-PrivateDir (Join-Path $d 'deliver')
@@ -387,8 +401,19 @@ function Send-PlayerSheet([string]$Id) {
   try {
     if ($hasSheet) { [System.IO.File]::Copy($sheet, (Join-Path $tmp 'sheet.json'), $true) }
     if ($hasRoster) { [System.IO.File]::Copy($roster, (Join-Path $tmp 'roster.json'), $true) }
+    if ($hasKey) { [System.IO.File]::Copy($keyFile, (Join-Path $tmp 'key'), $true) }
   } catch {
     $rc = 1
+  }
+  # The marker goes in first: a key installed and then a crash must still be deleted later.
+  if ($hasKey -and $rc -eq 0) {
+    try {
+      [System.IO.File]::WriteAllBytes($marker, [byte[]]@())
+      Set-PlayerOwnerOnly $marker '(F)'
+    } catch {
+      Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+      Die 1 ik_deliver_failed $Id
+    }
   }
   if ($rc -eq 0) {
     $r = Invoke-PlayerHelper 'sheet' "geldar-sheet-$Id" @('--network', 'none', '--user', '0:0', '--cap-add', 'CHOWN', '--cap-add', 'FOWNER', '-v', "${tmp}:/in:ro", '-v', "geldar-sup-${Id}:/vol:rw") $script:SHEET_DELIVER
@@ -396,10 +421,19 @@ function Send-PlayerSheet([string]$Id) {
   }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   switch ($rc) {
-    0 { return }
+    0 {
+      # The marker stays while a key is installed and goes only after a successful delete.
+      if (-not $hasKey) {
+        Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $marker) { Die 1 ik_deliver_failed $Id }
+      }
+      return
+    }
     2 { Die 1 sheet_bad $Id 'check' }
     3 { Die 1 sheet_bad $Id 'roster' }
     4 { Die 1 roster_failed $Id }
+    5 { Die 1 ik_deliver_bad $Id }
+    6 { Die 1 ik_deliver_failed $Id }
     default { Die 1 sheet_failed $Id }
   }
 }
@@ -442,6 +476,7 @@ function Verb-start {
   Write-PlayerAllowlist $id
   Initialize-PlayerWorkspace $id
   Send-PlayerSheet $id
+  Write-InstinctKeyNotice $id
   Invoke-PlayerCompose $id @('up', '-d')
   if ($LASTEXITCODE -ne 0) { Die 1 compose_failed }
   Write-PlayerSettingsReport $id
@@ -458,6 +493,7 @@ function Verb-restart {
   Lock-Acquire $id
   Write-PlayerAllowlist $id
   Send-PlayerSheet $id
+  Write-InstinctKeyNotice $id
   Invoke-PlayerCompose $id @('up', '-d', '--force-recreate')
   if ($LASTEXITCODE -ne 0) { Die 1 compose_failed }
   Write-PlayerSettingsReport $id

@@ -1,7 +1,9 @@
 import type { RollRecord as PsycheRollRecord } from '@geldar/scriptorium-psyche';
 import { describe, expect, it } from 'vitest';
 import {
+  FORCED,
   type InstinctResult,
+  PASS_REASONS,
   parseInstinctResult,
   type RollRecord,
   sanitizeFact,
@@ -76,6 +78,14 @@ describe('contract', () => {
     expect(
       parseInstinctResult(text({ v: 1, kind: 'pass', reason: 'dead', forced: true, rolls: [] })),
     ).toBeNull();
+  });
+
+  it('knows no_key as an unforced pass reason', () => {
+    expect(PASS_REASONS).toContain('no_key');
+    expect(FORCED).not.toContain('no_key');
+    const ok = { v: 1, kind: 'pass', reason: 'no_key', forced: false, rolls: [] };
+    expect(parseInstinctResult(text(ok))).toEqual(ok);
+    expect(parseInstinctResult(text({ ...ok, forced: true }))).toBeNull();
   });
 
   it('rejects text over 65536 bytes and anything that is not JSON', () => {

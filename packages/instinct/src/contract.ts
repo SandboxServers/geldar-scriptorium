@@ -13,6 +13,7 @@ export const PASS_REASONS = [
   'off',
   'no_sheet',
   'sheet_invalid',
+  'no_key',
   'no_world',
   'send_failed',
   'dead',

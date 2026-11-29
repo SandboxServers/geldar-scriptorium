@@ -21,6 +21,9 @@ const FIRST_SIGHTING = JSON.stringify({
   snapshot: { surroundings: { agents: [{ name: 'Ann', distance: 3 }] } },
 });
 
+/** A valid instinct key; the fake world accepts it. */
+const TEST_KEY = 'k'.repeat(40);
+
 let world: FakeWorld | undefined;
 
 afterEach(async () => {
@@ -33,6 +36,12 @@ function volume(sheet: string | null): { stateDir: string; audit: string } {
   const root = mkdtempSync(join(tmpdir(), 'instinct-int-'));
   const stateDir = join(root, 'instinct');
   mkdirSync(stateDir, { recursive: true });
+  writeFileSync(
+    join(stateDir, 'key'),
+    `${TEST_KEY}
+`,
+    { mode: 0o600 },
+  );
   if (sheet !== null) writeFileSync(join(stateDir, 'sheet.json'), sheet, { mode: 0o600 });
   return { stateDir, audit: join(root, 'instinct.jsonl') };
 }

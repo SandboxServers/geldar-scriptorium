@@ -221,6 +221,26 @@ describe('instinct step: environments and settings', () => {
     expect(Object.values(env).join(' ')).not.toContain('sheet-secret');
   });
 
+  it('instinctEnv carries no key name or value, even when the supervisor environment has one', () => {
+    const sentinel = 'SENTINEL-instinct-key-7f3a9c2e41d8b6055a';
+    const withKey = { ...host, GELDAR_INSTINCT_KEY: sentinel, GELDAR_MCP_INSTINCT_KEY: sentinel };
+    const env = instinctEnv(
+      readSettings({ ...withKey, GELDAR_SUPERVISOR_STATE: '/state/sup' }),
+      withKey,
+    );
+    expect(Object.keys(env).filter((k) => /KEY/i.test(k))).toEqual([]);
+    expect(Object.values(env).join(' ')).not.toContain(sentinel);
+  });
+
+  it('no_key: the supervisor logs one plain line and the model runs as for any pass', async () => {
+    const f = oneWaking({
+      out: { v: 1, kind: 'pass', reason: 'no_key', forced: false, rolls: [] },
+    });
+    await f.supervisor.run();
+    expect(f.read('supervisor.log')).toContain('instinct: no key, the step did not run');
+    expect(f.runs()).toHaveLength(1);
+  });
+
   it('childEnv has no GELDAR_INSTINCT name even when the supervisor environment sets them all', () => {
     const settings = readSettings(host);
     const env = childEnv(settings, host);

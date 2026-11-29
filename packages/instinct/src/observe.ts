@@ -2,9 +2,9 @@
 // McpPlayerEvent and UntrustedWorldText. Fields the world does not give are null, {} or []. Event text is untrusted: it is
 // classified and truncated, never executed or copied into a fact.
 //
-// OPEN ISSUE (interference, not fixed here): a `wait` marks the events it returns as delivered in the shared world state
-// (threshold/mcp wait.ts rememberDelivered). So an instinct wait can hide events from the model's later cursorless wait.
-// This step cannot prevent it; a world-side card must decide how instinct waits are scoped.
+// A plain `wait` marks the events it returns as delivered in the shared world state and ends the model's open wait.
+// Every wait here passes `peek: true`, which changes neither; the world honours it only on a connection that sends
+// the instinct key header (world.ts), so run.ts never connects without a key.
 //
 // Not given by the world: tick (null), inventory_full (null). dead is true when an event of kind death came in
 // (the world has no dead field; death is an event of type `death`).
@@ -238,7 +238,9 @@ export function parseObservation(waitText: string): Observation {
 export async function observe(world: WorldCalls, cursor: string | null): Promise<Observation> {
   const sent = cursor !== null && CURSOR_PATTERN.test(cursor) ? cursor : null;
   const waitArgs = (c: string | null): Record<string, unknown> =>
-    c === null ? { max_seconds: WAIT_SECONDS } : { max_seconds: WAIT_SECONDS, cursor: c };
+    c === null
+      ? { max_seconds: WAIT_SECONDS, peek: true }
+      : { max_seconds: WAIT_SECONDS, cursor: c, peek: true };
   try {
     return parseObservation(await world.call('wait', waitArgs(sent)));
   } catch (err) {

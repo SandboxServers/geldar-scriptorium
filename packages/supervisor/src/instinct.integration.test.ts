@@ -24,6 +24,8 @@ const SHEET = JSON.stringify({
 const FIRST_SIGHTING = JSON.stringify({
   snapshot: { surroundings: { agents: [{ name: 'Ann', distance: 3 }] } },
 });
+/** The instinct key of the standard setup: the fake world accepts it, the golden records only that a key file exists. */
+const KEY = 'SENTINEL-instinct-key-7f3a9c2e41d8b6055a';
 /** The five SanityParams keys the chatgpt case hands on descriptor 4, and no other. */
 const FIVE_KEYS = ['arm', 'common_sense', 'life', 'rolls', 'v'];
 
@@ -43,6 +45,10 @@ interface Waking {
   port: string;
   stateDir: string;
   modelRuns: number;
+  /** Waits that moved the fake world's delivered mark. */
+  advanced: number;
+  /** HTTP requests the fake world received. */
+  requests: number;
 }
 
 const worlds: FakeWorld[] = [];
@@ -55,8 +61,12 @@ afterEach(async () => {
  * Runs one waking of the supervisor with the instinct step on `env` (the settings), the given sheet in the instinct
  * folder (null for none) and the fake world as the life's address. The child is the real `geldar-instinct`.
  */
-async function wake(env: Record<string, string>, sheet: string | null): Promise<Waking> {
-  const world = await startFakeWorld({ wait: [FIRST_SIGHTING] });
+async function wake(
+  env: Record<string, string>,
+  sheet: string | null,
+  key: string | null = KEY,
+): Promise<Waking> {
+  const world = await startFakeWorld({ wait: [FIRST_SIGHTING] }, { key: KEY });
   worlds.push(world);
   const f = makeFixture({ secs: 60 }, env, {
     GELDAR_MCP_URL: world.url,
@@ -65,6 +75,13 @@ async function wake(env: Record<string, string>, sheet: string | null): Promise<
   if (sheet !== null) {
     mkdirSync(join(f.stateDir, 'instinct'), { recursive: true });
     writeFileSync(join(f.stateDir, 'instinct', 'sheet.json'), sheet, { mode: 0o600 });
+    if (key !== null)
+      writeFileSync(
+        join(f.stateDir, 'instinct', 'key'),
+        `${key}
+`,
+        { mode: 0o600 },
+      );
   }
   const spawned: Spawned[] = [];
   // The real spawn, recording what the supervisor passes it; `geldar-instinct` runs as the cli.ts it names.
@@ -93,6 +110,8 @@ async function wake(env: Record<string, string>, sheet: string | null): Promise<
     port: new URL(world.url).port,
     stateDir: f.stateDir,
     modelRuns: f.runs().length,
+    advanced: world.advanced,
+    requests: world.requests.length,
   };
 }
 
@@ -120,7 +139,11 @@ function instinctFiles(dir: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const rel of readdirSync(dir, { recursive: true }) as string[]) {
     const path = join(dir, rel);
-    if (statSync(path).isFile()) out[rel.split(sep).join('/')] = readFileSync(path, 'utf8');
+    // The key file is recorded as present, never by its text.
+    if (statSync(path).isFile()) {
+      const text = readFileSync(path, 'utf8');
+      out[rel.split(sep).join('/')] = rel === 'key' ? '<KEY>' : text;
+    }
   }
   return out;
 }
@@ -193,6 +216,40 @@ describe('the supervisor and the instinct child against the fake world', () => {
     expect(w.spawned).toHaveLength(1);
     expect(w.fd4).toBeNull();
     expect(existsSync(join(w.stateDir, 'instinct', 'sanity.json'))).toBe(false);
+  });
+
+  it('case 6, peek and the key header on every wait, nothing advanced, and the key is in no output', async () => {
+    const w = await wake({ GELDAR_INSTINCT: 'on' }, SHEET);
+    expect(w.calls.map((c) => c.args.peek)).toEqual([true]);
+    expect(w.advanced).toBe(0);
+    for (const c of w.calls) expect(c.headers['x-geldar-instinct-key']).toBe(KEY);
+    // The child gets no key variable and no key text in its argv or environment.
+    for (const s of w.spawned) {
+      expect(Object.keys(s.env).filter((k) => /KEY/i.test(k))).toEqual([]);
+      expect(JSON.stringify([s.argv, s.env])).not.toContain(KEY);
+    }
+    // No file other than the key file, the supervisor log or the audit holds the key.
+    const files = instinctFiles(join(w.stateDir, 'instinct'));
+    for (const [name, text] of Object.entries(files)) {
+      if (name !== 'key') expect(text).not.toContain(KEY);
+    }
+    expect(readFileSync(join(w.stateDir, 'instinct.jsonl'), 'utf8')).not.toContain(KEY);
+    expect(readFileSync(join(w.stateDir, 'supervisor.log'), 'utf8')).not.toContain(KEY);
+  });
+
+  it('case 7, a sheet but no key: the child runs, pass no_key, no world request, the model runs', async () => {
+    const w = await wake({ GELDAR_INSTINCT: 'on' }, SHEET, null);
+    expect(w.spawned).toHaveLength(1);
+    expect(w.calls).toEqual([]);
+    expect(w.requests).toBe(0);
+    expect(
+      JSON.parse(instinctFiles(join(w.stateDir, 'instinct'))['last.json'] ?? '{}').reason,
+    ).toBe('no_key');
+    expect(auditLines(w.stateDir).map((l) => l.reason)).toEqual(['no_key']);
+    expect(readFileSync(join(w.stateDir, 'supervisor.log'), 'utf8')).toContain(
+      'instinct: no key, the step did not run',
+    );
+    expect(w.modelRuns).toBe(1);
   });
 
   it('case 5, no sheet and no roster: the run equals the run with sanity off', async () => {

@@ -3,7 +3,11 @@
 // memory and git servers, so it is not reused here; HC-05 may absorb this file.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { validKey } from './keyfile.ts';
 import { BAD_CURSOR } from './observe.ts';
+
+/** The header that makes a connection the world's instinct class, the only one on which `peek` is honoured. */
+export const KEY_HEADER = 'x-geldar-instinct-key';
 
 export interface WorldLink {
   call(name: string, args: Record<string, unknown>): Promise<string>;
@@ -55,12 +59,17 @@ export function replyText(answer: Record<string, unknown>): string {
 }
 
 /** Connects to the world. Throws on a bad address or a failed or slow connect; the caller maps that to no_world. */
-export async function connectWorld(env: {
-  GELDAR_MCP_URL?: string;
-  GELDAR_MCP_TOKEN?: string;
-  GELDAR_HARNESS?: string;
-  GELDAR_RUN_MODEL?: string;
-}): Promise<WorldLink> {
+export async function connectWorld(
+  env: {
+    GELDAR_MCP_URL?: string;
+    GELDAR_MCP_TOKEN?: string;
+    GELDAR_HARNESS?: string;
+    GELDAR_RUN_MODEL?: string;
+  },
+  key: string,
+): Promise<WorldLink> {
+  // Never connect without a key: the world ignores `peek` on an unkeyed connection and the step would corrupt state.
+  if (!validKey(key)) throw new Error('world key');
   const url = new URL(env.GELDAR_MCP_URL ?? '');
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('world address');
@@ -68,7 +77,7 @@ export async function connectWorld(env: {
   const client = new Client({ name: 'geldar-instinct', version: '0.1.0' });
   const transport = new StreamableHTTPClientTransport(url, {
     requestInit: {
-      headers: worldHeaders(env),
+      headers: { ...worldHeaders(env), [KEY_HEADER]: key },
       redirect: 'error',
     },
   });
