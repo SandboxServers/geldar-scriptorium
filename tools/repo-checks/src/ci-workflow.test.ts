@@ -9,6 +9,7 @@ const path = fileURLToPath(new URL('../../../.github/workflows/ci.yml', import.m
 const text = readFileSync(path, 'utf8');
 
 type Step = {
+  if?: string;
   run?: string;
   uses?: string;
   env?: Record<string, string>;
@@ -123,6 +124,9 @@ describe('ci.yml', () => {
       expect(test, job).toBeGreaterThan(warm);
       expect(steps[test]?.run, job).toContain('--reporter=default --reporter=json');
       expect(up?.with?.['retention-days'], job).toBe(14);
+      // Kept for failed jobs too: a failing run is where the timings are most wanted.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: this is a workflow expression, not a template
+      expect(up?.if, job).toBe('${{ !cancelled() }}');
     }
   });
 

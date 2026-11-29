@@ -21,11 +21,15 @@ export interface Group {
 }
 
 const LAUNCHER = 'launcher/test/';
+const launcherFile = (name: string): string => `${LAUNCHER}${name}.test.ts`;
 
-// Order matters: the first group that claims a path wins. Shards are balanced on the file
-// timings of the last green run (seconds, summed per shard): hostile-a 525, hostile-b 524;
-// launcher-a 764, launcher-b 777, launcher-c about 790 (its heavy files are from the older
-// Wave 5 timings). Files with no timing are in the -c catch-all shards.
+// Order matters: the first group that claims a path wins. The launcher shards are packed by the
+// measured per-file seconds in ci-group-weights.json (longest file first onto the shard with the
+// least modelled time; see ci-weights.ts and docs/ci.md for the model and how to regenerate it).
+// A drift test in ci-groups.test.ts fails when the modelled shards drift apart. The hostile shards
+// were balanced by hand on earlier timings and are unchanged. The -c shards are catch-alls: a new
+// file lands there, so keep them the lightest. core-timing stays in launcher-c on purpose: it
+// asserts timings, so it must not share a shard with the heaviest load.
 export const GROUPS: Group[] = [
   { name: 'e2e', family: 'e2e', claims: ['tests/e2e/'] },
   {
@@ -52,21 +56,36 @@ export const GROUPS: Group[] = [
     name: 'launcher-a',
     family: 'launcher',
     claims: [
-      `${LAUNCHER}upgrade.pwsh.test.ts`,
-      `${LAUNCHER}session.test.ts`,
-      `${LAUNCHER}new.test.ts`,
-    ],
+      'upgrade.pwsh',
+      'new',
+      'pre',
+      'persona.pwsh',
+      'session-auth',
+      'new-adopt-kit',
+      'upgrade.bash',
+      'copilot',
+      'stage',
+      'player-sync',
+      'persona.bash',
+      'auth.bash',
+      'upgrade-fixture',
+    ].map(launcherFile),
   },
   {
     name: 'launcher-b',
     family: 'launcher',
     claims: [
-      `${LAUNCHER}pre.test.ts`,
-      `${LAUNCHER}upgrade.bash.test.ts`,
-      `${LAUNCHER}core.test.ts`,
-      `${LAUNCHER}setup.test.ts`,
-      `${LAUNCHER}multi.test.ts`,
-    ],
+      'session',
+      'finish',
+      'commands',
+      'player',
+      'sheet.pwsh',
+      'run.pwsh',
+      'local',
+      'multi',
+      'harness-allowlist',
+      'run.bash',
+    ].map(launcherFile),
   },
   { name: 'launcher-c', family: 'launcher', claims: [LAUNCHER] },
   {

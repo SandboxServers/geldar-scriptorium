@@ -6,7 +6,11 @@ file groups), `e2e`, `markdown` and `ci gate`.
 
 ## Required check
 
-`ci gate` is the one check to require on `main`. It passes only when `changes`
+`ci gate` is the one check to require on `main`. Today nothing enforces that:
+`main` has no branch protection and no ruleset, so the gate is advisory. The owner
+can make it binding by requiring the single status check `ci gate` (and
+nothing else: the matrix job names change when a shard is added) in a branch
+protection rule or ruleset for `main`. The gate passes only when `changes`
 succeeded and each of `static`, the four vitest families, `e2e` and `markdown`
 either succeeded or was skipped. A skip is only possible because `changes` said
 the job had nothing to do. A failed or cancelled job fails the gate.
@@ -47,25 +51,57 @@ A docs-only change (every path a `.md` under `docs/analysis/` or
 
 Each test file is in exactly one group in `tools/repo-checks/src/ci-groups.ts`.
 Each group belongs to one family, and a family's matrix runs only when its
-scope flag is on. The shards are balanced on the timings of the last green run
-(seconds, summed per shard):
+scope flag is on. The hostile shards are balanced by hand on earlier timings (about 525 s of file
+time each for `hostile-a` and `hostile-b`):
 
-- `hostile-a`: h11-gate, h08-allowlist, h17-recovery (about 525).
-- `hostile-b`: h13-recheck, devworld.pwsh, h14-push, h07-clivolume (about 524).
-- `hostile-c`: every other hostile file, including new ones (the rest of the
-  family, about 485 plus files with no timing).
-- `launcher-a`: upgrade.pwsh, session, new (core-timing now runs in `launcher-c`, away from the heaviest load).
-- `launcher-b`: pre, upgrade.bash, core, setup, multi (about 777).
-- `launcher-c`: every other launcher file, including new ones (bundle, finish,
-  commands, persona.pwsh, stage, about 790, and the files with no timing).
-- `image`: `tests/image/`, `tests/hostile/`, `tests/template/`.
-- `rest`: every other test file.
+- `hostile-a`: h11-gate, h08-allowlist, h17-recovery.
+- `hostile-b`: h13-recheck, devworld.pwsh, h14-push, h07-clivolume.
+- `hostile-c`: every other hostile file, including new ones.
 
-The timings are a sum of serial file times, a rough upper bound: vitest runs
-the files of one job in parallel, so the job takes about as long as its
-longest file. Re-measure with the timing output of a run before moving files.
-Run `node tools/repo-checks/src/ci-groups-cli.ts check` to confirm every file
-is in one group.
+The launcher shards are packed from measured per-file seconds (next section):
+
+- `launcher-a` and `launcher-b`: files listed by name in `ci-groups.ts`.
+- `launcher-c`: every other launcher file, including new ones. It is the
+  catch-all, so keep it the lightest. `core-timing` stays here on purpose.
+
+The rest: `image` is `tests/image/`, `tests/hostile/` and `tests/template/`;
+`rest` is every other test file. Run
+`node tools/repo-checks/src/ci-groups-cli.ts check` to confirm every file is in
+one group.
+
+### Shard weights
+
+`tools/repo-checks/src/ci-group-weights.json` holds the wall seconds of each
+launcher test file (its `generatedFrom` field names the runs it came from).
+Vitest starts the files of a shard longest first on about three workers (the
+4 vCPU runner), so a shard's test step takes about the larger of its longest
+file and its total seconds over three workers. `ci-weights.ts` models exactly
+that (a longest-first schedule on three workers). Checked against the measured
+test steps of run 46310168448 it was within 1.5 percent for all three launcher
+shards; predicting a different run from the first run's weights was off by up
+to 12 percent for a shard (per-file durations vary 5 to 20 percent between runs)
+and by 28 percent for `launcher-b`. `ci-groups.test.ts` fails when the
+launcher shards' modelled times differ by more than 30 percent, when a launcher
+file has no weight, or when a weight names a file that is gone.
+
+To regenerate (after that test fails, or when a shard looks slow):
+
+1. Pick the latest one or two green `ci.yml` runs on `main` (or a PR run with
+   all the vitest jobs; they all upload timings, even when a job failed).
+2. `gh run download <run-id> -n vitest-launcher-a -D reports/<run-id>/launcher-a`
+   and the same for `launcher-b` and `launcher-c`.
+3. `node tools/repo-checks/src/ci-weights.ts --note "<run ids and what they are>" reports/<newest>/*/*.json reports/<older>/*/*.json`
+   (newest first; a file's weight is its mean over the reports; add
+   `--newest-only "<regex>"` for files whose tests changed since the older run).
+4. Repack: put the heaviest files first onto the shard with the least modelled
+   time (`modelSeconds` in `ci-weights.ts`), keep `launcher-c` the lightest, edit the
+   claims in `ci-groups.ts`, and run `pnpm vitest run tools/repo-checks/src/ci-groups.test.ts`.
+
+Three shards are enough: `upgrade.pwsh` alone takes about 429 s, so no shard
+can finish faster than that, and the total (about 3,560 s over three workers) already
+fits under it. A fourth shard would add a runner and rename the required matrix
+checks for no gain. Only making `upgrade.pwsh` faster or splitting its cases
+would lower the floor.
 
 ## The kit image build
 
@@ -93,8 +129,9 @@ the player id or the process id, so they do not collide. The gate sees one
 
 Every vitest job writes a JSON report (`--reporter=json`, next to the default
 reporter) and uploads it as the artifact `vitest-<group>` (14 days; for e2e
-`vitest-e2e-<file>-<launcher>`). Per-file durations from these feed the shard
-weights. A `pwsh -NoProfile -Command 1` step before vitest warms pwsh up.
+`vitest-e2e-<file>-<launcher>`). The per-file durations of the launcher shards
+feed `ci-group-weights.json` through `ci-weights.ts` (see "Shard weights"); the other
+families' reports are not read by anything yet. A `pwsh -NoProfile -Command 1` step before vitest warms pwsh up.
 
 The kit image is not layer cached in CI. The image scan must not be (its
 `apt-get` layer would hide new CVEs), and the `egress` test rebuilds the
