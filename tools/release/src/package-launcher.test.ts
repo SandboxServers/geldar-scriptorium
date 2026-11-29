@@ -108,15 +108,39 @@ describe('package-launcher', () => {
       ...launcher('lib'),
       ...launcher('messages.d'),
       ...launcher('config'),
+      `${PREFIX}/share/compose/player.yml`,
       `${PREFIX}/share/compose/session.yml`,
       `${PREFIX}/share/proxy/squid.conf`,
       `${PREFIX}/share/proxy/allowlist-vendor.txt`,
       `${PREFIX}/share/proxy/world-ports-default.txt`,
+      `${PREFIX}/share/proxy/harness-default.txt`,
+      `${PREFIX}/share/proxy/squid-keeper.conf`,
+      `${PREFIX}/share/proxy/allowlist-keeper.txt`,
       `${PREFIX}/share/troubleshooting.md`,
     ].sort();
     expect(got).toEqual(expected);
     expect(got.some((p) => p.includes('/test/') || p.endsWith('session.test.yml'))).toBe(false);
     expect(got.some((p) => p.endsWith('README.md'))).toBe(false);
+  });
+
+  it('every file a packaged compose file mounts by a relative path is in the archive', {
+    timeout: T,
+  }, () => {
+    const got = new Set(listing(built));
+    // A packaged compose file sits at share/compose/<name>; a source of ../<dir>/<file> (plain, or the
+    // default of ${VAR:-...}) is then share/<dir>/<file>.
+    const packaged = [...got].filter((p) => /\/share\/compose\/[^/]+\.yml$/.test(p));
+    expect(packaged.length).toBeGreaterThan(0);
+    let checked = 0;
+    for (const entry of packaged) {
+      const name = entry.slice(entry.lastIndexOf('/') + 1);
+      const text = readFileSync(join(ROOT, 'image', 'compose', name), 'utf8');
+      for (const m of text.matchAll(/\.\.\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)/g)) {
+        checked++;
+        expect(got.has(`${PREFIX}/share/${m[1]}`), `${name} mounts ../${m[1]}`).toBe(true);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('modes are 0755 for geldar-play and 0644 for the rest', { timeout: T }, () => {

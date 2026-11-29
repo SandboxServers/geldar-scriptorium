@@ -44,10 +44,14 @@ function collect(root: string): Source[] {
   ];
   for (const d of ['lib', 'messages.d', 'config']) walk(root, `launcher/${d}`, out);
   out.push(
+    { from: 'image/compose/player.yml', to: 'share/compose/player.yml' },
     { from: 'image/compose/session.yml', to: 'share/compose/session.yml' },
     { from: 'image/proxy/squid.conf', to: 'share/proxy/squid.conf' },
     { from: 'image/proxy/allowlist-vendor.txt', to: 'share/proxy/allowlist-vendor.txt' },
     { from: 'image/proxy/world-ports-default.txt', to: 'share/proxy/world-ports-default.txt' },
+    { from: 'image/proxy/harness-default.txt', to: 'share/proxy/harness-default.txt' },
+    { from: 'image/proxy/squid-keeper.conf', to: 'share/proxy/squid-keeper.conf' },
+    { from: 'image/proxy/allowlist-keeper.txt', to: 'share/proxy/allowlist-keeper.txt' },
     { from: 'docs/troubleshooting.md', to: 'share/troubleshooting.md' },
     { from: 'LICENSE', to: 'LICENSE' },
   );
