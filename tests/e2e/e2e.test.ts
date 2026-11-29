@@ -28,6 +28,7 @@ import { buildKit, dockerReady, KIT_IMAGE } from '../image/docker.ts';
 import {
   cleanPlayer,
   docker,
+  e2eLaunchers,
   MOCK_IMAGE,
   mockMode,
   mockWorldShare,
@@ -96,7 +97,7 @@ afterAll(() => {
   docker(['rmi', STUB_IMAGE]);
 }, 120_000);
 
-describe.each(['bash', 'pwsh'] as const)('end to end (%s)', (name) => {
+describe.each(e2eLaunchers())('end to end (%s)', (name) => {
   const found: Launcher | undefined = launchers.find((x) => x.name === name);
   if (!found) {
     it('the shell is installed', () => {

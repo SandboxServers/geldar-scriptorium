@@ -123,12 +123,23 @@ jobs:
           git --version
           bash --version
           pwsh --version
+      - name: pwsh warm-up (the first start is cold)
+        run: pwsh -NoProfile -Command 1
       - name: test (vitest, one group of files)
         env:
           GROUP: ${{ matrix.group }}
+          GELDAR_NO_KIT_BUILD: '1'
         run: |
           mapfile -t files < <(node tools/repo-checks/src/ci-groups-cli.ts files "$GROUP")
-          pnpm vitest run "${files[@]}"
+          pnpm vitest run "${files[@]}" --reporter=default --reporter=json --outputFile.json="vitest-report/$GROUP.json"
+      - name: upload the vitest timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-${{ matrix.group }}
+          path: vitest-report/
+          retention-days: 14
+          if-no-files-found: ignore
 
   launcher:
     name: launcher (${{ matrix.group }})
@@ -156,12 +167,23 @@ jobs:
           git --version
           bash --version
           pwsh --version
+      - name: pwsh warm-up (the first start is cold)
+        run: pwsh -NoProfile -Command 1
       - name: test (vitest, one group of files)
         env:
           GROUP: ${{ matrix.group }}
+          GELDAR_NO_KIT_BUILD: '1'
         run: |
           mapfile -t files < <(node tools/repo-checks/src/ci-groups-cli.ts files "$GROUP")
-          pnpm vitest run "${files[@]}"
+          pnpm vitest run "${files[@]}" --reporter=default --reporter=json --outputFile.json="vitest-report/$GROUP.json"
+      - name: upload the vitest timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-${{ matrix.group }}
+          path: vitest-report/
+          retention-days: 14
+          if-no-files-found: ignore
 
   image:
     name: image (${{ matrix.group }})
@@ -189,12 +211,22 @@ jobs:
           git --version
           bash --version
           pwsh --version
+      - name: pwsh warm-up (the first start is cold)
+        run: pwsh -NoProfile -Command 1
       - name: test (vitest, one group of files)
         env:
           GROUP: ${{ matrix.group }}
         run: |
           mapfile -t files < <(node tools/repo-checks/src/ci-groups-cli.ts files "$GROUP")
-          pnpm vitest run "${files[@]}"
+          pnpm vitest run "${files[@]}" --reporter=default --reporter=json --outputFile.json="vitest-report/$GROUP.json"
+      - name: upload the vitest timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-${{ matrix.group }}
+          path: vitest-report/
+          retention-days: 14
+          if-no-files-found: ignore
 
   rest:
     name: rest (${{ matrix.group }})
@@ -222,15 +254,26 @@ jobs:
           git --version
           bash --version
           pwsh --version
+      - name: pwsh warm-up (the first start is cold)
+        run: pwsh -NoProfile -Command 1
       - name: test (vitest, one group of files)
         env:
           GROUP: ${{ matrix.group }}
+          GELDAR_NO_KIT_BUILD: '1'
         run: |
           mapfile -t files < <(node tools/repo-checks/src/ci-groups-cli.ts files "$GROUP")
-          pnpm vitest run "${files[@]}"
+          pnpm vitest run "${files[@]}" --reporter=default --reporter=json --outputFile.json="vitest-report/$GROUP.json"
+      - name: upload the vitest timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-${{ matrix.group }}
+          path: vitest-report/
+          retention-days: 14
+          if-no-files-found: ignore
 
   e2e:
-    name: e2e (${{ matrix.file }})
+    name: e2e (${{ matrix.file }}, ${{ matrix.launcher }})
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
@@ -238,7 +281,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: [e2e.test.ts, malicious-world.test.ts]
+        include:
+          - { file: e2e.test.ts, launcher: bash }
+          - { file: e2e.test.ts, launcher: pwsh }
+          # malicious-world runs the bash launcher only (it has no pwsh variant).
+          - { file: malicious-world.test.ts, launcher: bash }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -255,12 +302,23 @@ jobs:
           bash --version
           pwsh --version
           gh --version
+      - name: pwsh warm-up (the first start is cold)
+        run: pwsh -NoProfile -Command 1
       - name: test (vitest, end to end)
         env:
           GELDAR_E2E: '1'
+          GELDAR_E2E_LAUNCHER: ${{ matrix.launcher }}
           E2E_FILE: ${{ matrix.file }}
         run: |
-          pnpm vitest run "tests/e2e/$E2E_FILE"
+          pnpm vitest run "tests/e2e/$E2E_FILE" --reporter=default --reporter=json --outputFile.json="vitest-report/e2e-${E2E_FILE%.test.ts}-$GELDAR_E2E_LAUNCHER.json"
+      - name: upload the vitest timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-e2e-${{ matrix.file }}-${{ matrix.launcher }}
+          path: vitest-report/
+          retention-days: 14
+          if-no-files-found: ignore
 
   markdown:
     name: markdown

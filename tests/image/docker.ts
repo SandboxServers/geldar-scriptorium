@@ -47,10 +47,30 @@ export function dockerReady(): boolean {
 // Set by global-setup.ts once it has built the image for this vitest run.
 export const BUILT_FLAG = 'KIT_IMAGE_BUILT';
 
+// A CI job that runs no image test sets this to 1: global-setup.ts then skips the kit build. The
+// default (unset) still builds, so a new job or a developer who forgets it keeps working.
+export const NO_BUILD_FLAG = 'GELDAR_NO_KIT_BUILD';
+
+export function kitBuildSkipped(): boolean {
+  return process.env[NO_BUILD_FLAG] === '1';
+}
+
 // Builds the kit image once per process; a no-op when global-setup.ts already built it
-// for this run. Throws with stderr when the build fails.
+// for this run. Throws with stderr when the build fails. When the job opted out of the build
+// it never builds: it accepts an image that already exists (a CI step may have built and loaded
+// it) and otherwise fails loudly, so a test that needs the image can never skip silently.
 export function buildKit(): void {
   if (built || process.env[BUILT_FLAG] === KIT_IMAGE) return;
+  if (kitBuildSkipped()) {
+    if (run(['image', 'inspect', KIT_IMAGE]).status === 0) {
+      built = true;
+      return;
+    }
+    throw new Error(
+      `the kit image was not built: this job sets ${NO_BUILD_FLAG}=1, so ${KIT_IMAGE} does not exist. ` +
+        `Build it first (docker build --target kit -f image/Dockerfile -t ${KIT_IMAGE} .) or unset ${NO_BUILD_FLAG}.`,
+    );
+  }
   const result = spawnSync(
     'docker',
     ['build', '--target', 'kit', '-f', 'image/Dockerfile', '-t', KIT_IMAGE, '.'],

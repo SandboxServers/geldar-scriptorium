@@ -5,6 +5,16 @@ import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../../launcher/test/harness.ts';
 
+// The launchers an e2e file runs. GELDAR_E2E_LAUNCHER=bash|pwsh restricts it to one (a CI job per
+// launcher); unset runs both, so local runs and any unlisted job are unchanged. A typo is an
+// error, never a silent run of nothing.
+export function e2eLaunchers(): ('bash' | 'pwsh')[] {
+  const want = process.env.GELDAR_E2E_LAUNCHER;
+  if (want === undefined || want === '') return ['bash', 'pwsh'];
+  if (want === 'bash' || want === 'pwsh') return [want];
+  throw new Error(`GELDAR_E2E_LAUNCHER must be bash or pwsh, not "${want}"`);
+}
+
 // Docker and compose take forward slashes on every OS.
 const fwd = (p: string): string => p.split('\\').join('/');
 

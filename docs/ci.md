@@ -67,6 +67,39 @@ longest file. Re-measure with the timing output of a run before moving files.
 Run `node tools/repo-checks/src/ci-groups-cli.ts check` to confirm every file
 is in one group.
 
+## The kit image build
+
+The root `vitest.config.ts` runs `tests/image/global-setup.ts`, which builds the
+kit image once per run. `GELDAR_NO_KIT_BUILD=1` skips it. Unset (the default) it
+still builds, so a developer or a new job that forgets the flag works. The
+`hostile`, `launcher` and `rest` jobs set it: their tests use a fake docker or
+`docker compose config` and never run the kit image (the one exception in
+`rest`, `packages/stub-cli/src/http-world.test.ts`, builds its own). `image`
+(`tests/image/`, `tests/hostile/`) and `e2e` build it. A test that calls
+`buildKit()` with the flag set and no image fails with "the kit image was not
+built: this job sets GELDAR_NO_KIT_BUILD". Before adding an image test to a
+group of a skipping job, remove the flag from that job.
+
+## End to end jobs
+
+`e2e` is a matrix of three jobs: `e2e.test.ts` on `bash`, `e2e.test.ts` on
+`pwsh`, and `malicious-world.test.ts` (bash only; it has no pwsh variant). The
+job sets `GELDAR_E2E_LAUNCHER=bash|pwsh`; unset, both launchers run (local runs).
+The jobs are separate runners and every container, volume and temp path carries
+the player id or the process id, so they do not collide. The gate sees one
+`e2e` result.
+
+## Timings
+
+Every vitest job writes a JSON report (`--reporter=json`, next to the default
+reporter) and uploads it as the artifact `vitest-<group>` (14 days; for e2e
+`vitest-e2e-<file>-<launcher>`). Per-file durations from these feed the shard
+weights. A `pwsh -NoProfile -Command 1` step before vitest warms pwsh up.
+
+The kit image is not layer cached in CI. The image scan must not be (its
+`apt-get` layer would hide new CVEs), and the `egress` test rebuilds the
+`nettest` stage with the classic builder, which a buildx cache does not feed.
+
 ## Fail open
 
 Scope only ever turns jobs off for a clearly docs-only change. These all run
