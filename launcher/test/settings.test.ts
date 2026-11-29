@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, linkSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -305,8 +306,8 @@ for (const l of launchers) {
       const r = runLib(
         l,
         {
-          // The temporary file cannot be created or written, whatever the platform.
-          bash: `${bashLibs}mktemp() { printf '%s' "$GELDAR_STATE_DIR/no-such-dir/x"; }; verb_setting "$TEST_ID" GELDAR_INSTINCT_ARM night`,
+          // The write step fails after part of the file is written (bash), or the finish step throws (pwsh).
+          bash: `${bashLibs}setting_emit() { printf 'GELDAR_INSTINCT_ARM=night\n'; return 1; }; verb_setting "$TEST_ID" GELDAR_INSTINCT_ARM night`,
           pwsh: `${pwshLibs}function Set-PlayerOwnerOnly { throw 'denied' }; Verb-setting $env:TEST_ID GELDAR_INSTINCT_ARM night`,
         },
         { env },
@@ -315,6 +316,16 @@ for (const l of launchers) {
       expect(r.stderr).toMatch(/setting_failed|could not be written/);
       expect(r.stderr).not.toContain('is set to');
       expect(readFileSync(w.playerFile, 'utf8')).toBe('GELDAR_INSTINCT=on\n');
+    });
+
+    it.skipIf(win)('a FIFO at the settings path is refused, not read', { timeout: T }, () => {
+      const w = world();
+      const made = spawnSync('mkfifo', [w.playerFile]);
+      expect(made.status).toBe(0);
+      const r = run(l, ['start', ID], { env: { ...w.s.env }, timeoutMs: 30_000 });
+      expect(r.status, r.stderr).toBe(1);
+      expect(r.stderr).toContain('not a plain file');
+      expect(composeEnvs(w.s.w)).toHaveLength(0);
     });
 
     it('the numeric bounds equal the settings.ts of the supervisor', { timeout: T }, () => {

@@ -114,7 +114,9 @@ setting_load_file() {
   case $(uname -s) in
     MINGW* | MSYS* | CYGWIN*) ;;
     *)
-      if [ -n "$(find "$f" -maxdepth 0 '(' -links +1 -o '!' -user "$(id -u)" ')' 2> /dev/null)" ]; then
+      # Anything that is not a regular file (a FIFO, socket or device) is refused before any read.
+      # A find that fails counts as a refusal.
+      if ! a=$(find "$f" -maxdepth 0 '(' '!' -type f -o -links +1 -o '!' -user "$(id -u)" ')' 2> /dev/null) || [ -n "$a" ]; then
         die 1 setting_corrupt_file "$f" 'not a plain file'
       fi
       ;;

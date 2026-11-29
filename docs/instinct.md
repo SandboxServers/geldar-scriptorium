@@ -46,7 +46,7 @@ geldar-play setting <id> --unset GELDAR_INSTINCT
 
 Only the eight `GELDAR_INSTINCT*` names above are accepted, and each value is checked with the same rules as the
 supervisor; a bad name or value is refused and nothing is written. The player's file is `<state>/<id>/settings.env`,
-the host-wide file is `<state>/settings.env`; both are owner-only (0600), outside `pub/`.
+the host-wide file is `<state>/settings.env`; both are outside `pub/`, and the launcher sets mode 0600 when it writes them.
 
 Precedence at `start` and `restart`: the player's file, then the host-wide file, then the shell's environment. A name
 in a file wins over the same name in the shell, so a stray shell variable cannot override it and a restart from a shell

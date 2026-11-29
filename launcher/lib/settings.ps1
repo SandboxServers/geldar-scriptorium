@@ -75,8 +75,10 @@ function Read-SettingFile([string]$File, [string]$Source) {
   }
   if (-not $IsWindows) {
     # Links above one, or another owner, are refused (find takes a numeric uid).
-    $extra = @(& find $item.FullName -maxdepth 0 '(' -links +1 -o '!' -user ([string](& id -u)) ')' 2> $null)
-    if ($extra.Count -gt 0) { Die 1 setting_corrupt_file $File 'not a plain file' }
+    # Anything that is not a regular file (a FIFO, socket or device) is refused before any read.
+    # A find that fails counts as a refusal.
+    $extra = @(& find $item.FullName -maxdepth 0 '(' '!' -type f -o -links +1 -o '!' -user ([string](& id -u)) ')' 2> $null)
+    if ($LASTEXITCODE -ne 0 -or $extra.Count -gt 0) { Die 1 setting_corrupt_file $File 'not a plain file' }
   }
   $bytes = [System.IO.File]::ReadAllBytes($item.FullName)
   if ($bytes.Length -eq 0) { return }

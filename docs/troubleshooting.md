@@ -597,7 +597,7 @@ Why it is safe. The file is read as data and checked before anything starts, so 
 What to do. Open the named file, fix or delete that line (or delete the whole file), then run the command again. The setting command itself cannot repair it, because it reads the file first. A name that appears twice in one file is also refused.
 
 ### setting_corrupt_file
-What it means. A settings file is not a plain file the launcher will read: it is a link, a folder, has more than one hard link, belongs to another user, starts with a byte-order mark, or holds a NUL byte. The message says which.
+What it means. A settings file is not a plain file the launcher will read: it is a link, a folder, a FIFO, socket or device, has more than one hard link, belongs to another user, or holds a NUL byte. The message says which. The hard-link, owner and file-type checks run on Linux and macOS, not on Windows. A file that starts with a byte-order mark is reported as setting_corrupt at line 1, unknown name.
 Why it is safe. The file is checked before it is read, so nothing was started or changed.
 What to do. Delete the named file and set the values again with the setting command.
 
