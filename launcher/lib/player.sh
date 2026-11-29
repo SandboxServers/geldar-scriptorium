@@ -294,6 +294,9 @@ pl_prepare_ws() {
   die 1 player_ws_failed "$id"
 }
 
+# The delivery helper runs as root with CHOWN, FOWNER and DAC_OVERRIDE only. DAC_OVERRIDE is needed because a
+# supervisor volume's root is 1001:1002 mode 2750 (image/geldar-player-entrypoint.sh) and the deliver folder is 0700:
+# root without it can neither create /vol/instinct nor search /in (the cause of sheet_failed on every production restart).
 # pl_deliver_sheet id: when the player has a stored sheet.json or roster.json, or the host has a stored instinct
 # key, one throwaway kit container with no network checks them and moves them into the supervisor volume's
 # instinct folder (0600, owner 1001). The container sees a read-only copy of those files only, never the player's
@@ -326,7 +329,7 @@ pl_deliver_sheet() {
   fi
   if [ "$rc" -eq 0 ]; then
     helper_run player-sheet "geldar-sheet-$id" "$PL_KIT_IMAGE" --network none --user 0:0 \
-      --cap-add CHOWN --cap-add FOWNER -v "$tmp:/in:ro" -v "geldar-sup-$id:/vol:rw" -- "$SHEET_DELIVER" \
+      --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$tmp:/in:ro" -v "geldar-sup-$id:/vol:rw" -- "$SHEET_DELIVER" \
       > /dev/null 2>&1 || rc=$?
   fi
   rm -rf "$tmp"

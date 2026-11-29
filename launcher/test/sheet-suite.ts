@@ -326,6 +326,11 @@ export function sheetSuite(l: Launcher): void {
         expect(runs).toHaveLength(1);
         const [helper] = runs;
         expect(flagValues(helper ?? [], '--network')).toEqual(['none']);
+        // DAC_OVERRIDE: a supervisor volume's root is 1001:1002 mode 2750 and the staged folder is 0700, so root
+        // without it can neither create /vol/instinct nor read /in (tests/image/helper-deliver.test.ts runs this for real).
+        expect(flagValues(helper ?? [], '--cap-add')).toEqual(['CHOWN', 'FOWNER', 'DAC_OVERRIDE']);
+        expect(flagValues(helper ?? [], '--cap-drop')).toEqual(['ALL']);
+        expect(flagValues(helper ?? [], '--user')).toEqual(['0:0']);
         const mounts = flagValues(helper ?? [], '-v');
         expect(mounts).toHaveLength(2);
         expect(mounts[0]).toMatch(/:\/in:ro$/);

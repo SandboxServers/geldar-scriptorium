@@ -554,7 +554,7 @@ What to do. Fix the named problem in the sheet file, which must be a plain UTF-8
 ### sheet_failed
 What it means. The stored sheet could not be put in place before the start, so the start was refused. The throwaway helper that copies it into the supervisor volume failed.
 Why it is safe. Compose was never called, so nothing started or changed on the player.
-What to do. Check that Docker is running and the kit image is present, then run the command again. If it repeats, run sheet-set with the sheet file again.
+What to do. Check that Docker is running and the kit image is present, then run the command again. If it repeats, run sheet-set with the sheet file again. The helper runs as root with only the CHOWN, FOWNER and DAC_OVERRIDE capabilities; before kit-v0.3.5 it lacked DAC_OVERRIDE, so on a real supervisor volume (owned 1001:1002, mode 2750) it could not create the instinct folder and every delivery failed here. Update the launcher to 0.3.5 or later.
 
 ### roster_failed
 What it means. The stored roster could not be put in place before the start, so the start was refused.
@@ -649,7 +649,7 @@ What to do. Run instinct-key --status, replace the key with instinct-key set --f
 ### ik_deliver_failed
 What it means. The helper container could not install the instinct key in the supervisor volume.
 Why it is safe. The key is installed through a temporary file and a rename, so an old key is not half-replaced, and the player was not started.
-What to do. Check that Docker is running and the kit image is present, then start again.
+What to do. Check that Docker is running and the kit image is present, then start again. Launchers before 0.3.5 failed here (as sheet_failed) on every real volume because the helper lacked the DAC_OVERRIDE capability; update the launcher.
 
 ### ik_removed
 What it means. The instinct key was deleted from this host.
