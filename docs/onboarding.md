@@ -22,6 +22,7 @@ The real world's address and port are set in [launcher/config/world.conf](../lau
 | Key | What it is | While blank |
 |---|---|---|
 | `mcp_base` | Scheme, host and port of the world, for example `https://mcp.geldar.sandboxservers.games`. No path, no credentials. | `new` refuses with `no_world`: nothing is created. |
+| `mcp_base_<shard>` | Optional second address for one shard, for example `mcp_base_nf`. A player whose shard has a non-blank key here uses only that address; every other player uses only `mcp_base`. | `new` prints `shard_base_default` and uses `mcp_base`. The notice is not printed for the default shard `commons` or for a `--mock` run. |
 | `mcp_port` | The port of the world's MCP: digits only, no leading zero, 1024 to 65535. It must match the port in `mcp_base`. | Only ports 80 and 443 are accepted, and only on the `mcp_base` host. |
 | `private_only_shards` | Shard names separated by commas. Their player repositories must be private. | `new` cannot check the shard. It needs an explicit `--private` or `--public`. |
 
@@ -49,7 +50,7 @@ Start one player and watch a whole day before a second one. Acceptance on Window
 
 ## The world address and port
 
-`mcp_base` and `mcp_port` are kept set together, and the owner changes them together. A URL is accepted only when its scheme and host equal those of `mcp_base`, on every port. Then the port must be 80 or 443 (written out or left out), or the `mcp_port` value. Any other port, or any other host, is refused. That refusal is on purpose: a session never reaches a non-default port the owner did not set. The messages and their fixes are in the [troubleshooting guide](troubleshooting.md#the-world-address-and-port).
+`mcp_base` and `mcp_port` are kept set together, and the owner changes them together. A URL is accepted only when its scheme and host equal those of `mcp_base`, on every port. The one exception is a shard with its own optional `mcp_base_<shard>` key (shipped: `mcp_base_nf`): its players must use that base, and no other player may. Then the port must be 80 or 443 (written out or left out), or the `mcp_port` value. Any other port, or any other host, is refused. That refusal is on purpose: a session never reaches a non-default port the owner did not set. The messages and their fixes are in the [troubleshooting guide](troubleshooting.md#the-world-address-and-port).
 
 The proxy reaches the world on the URL's effective port only, and it always refuses CONNECT to port 80.
 

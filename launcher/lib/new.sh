@@ -13,11 +13,12 @@ gp_sleep() {
   sleep "$s"
 }
 
-# A base address: scheme and host only; the host rules are those of valid_mcp_url.
+# A base address: scheme and host only; the host rules are those of valid_mcp_url. The optional
+# second argument is the shard whose base this is (read_player checks a shard's URL the same way).
 valid_base_url() {
   local re='^https?://[^/@?# ]+$'
   [[ ${1-} =~ $re ]] || return 1
-  valid_mcp_url "$1/p/x" base
+  valid_mcp_url "$1/p/x" base "${2-}"
 }
 
 # Reads the token file: one line, trimmed, nothing after it. Sets NEW_TOKEN.
@@ -430,12 +431,15 @@ verb_new() {
   if [ -n "$kit" ] && [ -z "$repo" ]; then die 1 kit_version_bad; fi
   [[ $shard =~ $shre ]] || die 1 bad_shard
   if [ -n "$mock" ]; then
-    valid_base_url "$mock" || die 1 bad_url
+    valid_base_url "$mock" "$shard" || die 1 bad_url
     base=$mock
   else
-    base=$(world_conf mcp_base)
+    # A shard with a non-blank mcp_base_<shard> key uses that base; blank or absent means mcp_base.
+    base=$(world_conf "mcp_base_$shard")
+    [ -n "$base" ] || base=$(world_conf mcp_base)
     [ -n "$base" ] || die 1 no_world
-    valid_base_url "$base" || die 1 bad_url
+    valid_base_url "$base" "$shard" || die 1 bad_url
+    [ -n "$(world_conf "mcp_base_$shard")" ] || [ "$shard" = commons ] || say shard_base_default "$shard"
   fi
   NEW_TOKEN=""
   [ -z "$tokfile" ] || read_token_file "$tokfile"
