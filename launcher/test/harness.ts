@@ -64,6 +64,16 @@ export const bashExe = findBash();
 // Git for Windows' root: its usr/bin holds sh, perl, tar, awk and sed.
 const gitRoot = win && bashExe ? resolve(dirname(bashExe), '..') : undefined;
 
+/** pwsh answers a trivial command. Up to three tries of 60 s each: a cold runner start must not drop the pwsh suites. */
+function pwshWorks(): boolean {
+  for (let i = 0; i < 3; i++) {
+    if (spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { timeout: 60_000 }).status === 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function detect(): Launcher[] {
   const found: Launcher[] = [];
   if (bashExe) {
@@ -76,7 +86,7 @@ function detect(): Launcher[] {
     console.info(`launcher tests: bash is ${bashExe}`);
   }
   const ps1 = join(repoRoot, 'launcher', 'geldar-play.ps1');
-  if (existsSync(ps1) && spawnSync('pwsh', ['-NoProfile', '-Command', '1'], {}).status === 0) {
+  if (existsSync(ps1) && pwshWorks()) {
     found.push({ name: 'pwsh', command: 'pwsh', prefix: ['-NoProfile', '-File'], entry: ps1 });
   }
   return found;
