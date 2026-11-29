@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { fileSeconds, mergeSeconds, modelSeconds } from './ci-weights.ts';
+import {
+  defaultSeconds,
+  fileSeconds,
+  mergeSeconds,
+  modelSeconds,
+  resolveWeights,
+} from './ci-weights.ts';
 
 const report = (rows: [string, number, number][]) => ({
   testResults: rows.map(([name, startTime, endTime]) => ({ name, startTime, endTime })),
@@ -56,5 +62,26 @@ describe('ci shard weights', () => {
     // A small file with a long test starts last and so ends the shard late.
     expect(modelSeconds([f(100, 9), f(100, 8), f(100, 7), f(400, 1)])).toBe(500);
     expect(modelSeconds([f(100, 9), f(100, 8), f(400, 7), f(100, 1)])).toBe(400);
+  });
+
+  it('gives a file with no weight the median non-zero weight, and only reports stale weights', () => {
+    const weights = {
+      'launcher/test/a.test.ts': 100,
+      'launcher/test/b.test.ts': 0,
+      'launcher/test/gone.test.ts': 300,
+      'launcher/test/c.test.ts': 20,
+    };
+    expect(defaultSeconds(weights)).toBe(100);
+    const got = resolveWeights(['launcher/test/a.test.ts', 'launcher/test/new.test.ts'], weights);
+    expect(got.seconds).toEqual({
+      'launcher/test/a.test.ts': 100,
+      'launcher/test/new.test.ts': 100,
+    });
+    expect(got.unweighted).toEqual(['launcher/test/new.test.ts']);
+    expect(got.stale).toEqual([
+      'launcher/test/b.test.ts',
+      'launcher/test/gone.test.ts',
+      'launcher/test/c.test.ts',
+    ]);
   });
 });

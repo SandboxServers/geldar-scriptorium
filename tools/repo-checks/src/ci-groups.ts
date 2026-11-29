@@ -29,7 +29,7 @@ const launcherFile = (name: string): string => `${LAUNCHER}${name}.test.ts`;
 // modelled test-step time of the three shards is as even as possible; docs/ci.md, "Shard weights",
 // has the model and how to regenerate. A drift test in ci-groups.test.ts fails when the modelled
 // shards drift apart. The hostile shards were balanced by hand on earlier timings and are
-// unchanged. launcher-c is the catch-all: a new file lands there, so keep it the lightest.
+// unchanged. launcher-c is the catch-all: a new file lands there, so keep it no heavier than the others.
 // core-timing stays in launcher-c on purpose: it asserts timings, so it must not share a shard
 // with the heaviest load.
 export const GROUPS: Group[] = [
@@ -57,24 +57,32 @@ export const GROUPS: Group[] = [
   {
     name: 'launcher-a',
     family: 'launcher',
-    claims: ['upgrade.pwsh', 'upgrade.bash', 'session', 'new'].map(launcherFile),
+    claims: [
+      'upgrade.pwsh',
+      'upgrade.bash',
+      'player',
+      'run.pwsh',
+      'stage',
+      'chatgpt',
+      'run.bash',
+    ].map(launcherFile),
   },
   {
     name: 'launcher-b',
     family: 'launcher',
     claims: [
-      'bundle',
+      'session',
       'finish',
-      'commands',
+      'instinct-key',
       'new-adopt',
+      'core',
       'setup',
-      'auth.pwsh',
       'session-auth',
-      'local',
+      'auth.pwsh',
       'new-adopt-kit',
-      'player-sync',
       'multi',
-      'run.bash',
+      'harness-allowlist',
+      'sheet.bash',
     ].map(launcherFile),
   },
   { name: 'launcher-c', family: 'launcher', claims: [LAUNCHER] },

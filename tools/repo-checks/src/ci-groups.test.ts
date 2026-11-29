@@ -13,7 +13,7 @@ import {
   isTestFile,
   listTestFiles,
 } from './ci-groups.ts';
-import { loadWeights, modelSeconds } from './ci-weights.ts';
+import { loadWeights, modelSeconds, resolveWeights } from './ci-weights.ts';
 
 const ci = parse(
   readFileSync(
@@ -86,17 +86,17 @@ describe('ci test groups', () => {
       }
     });
 
-    it('have a weight for every file, so a new file means regenerating the weights', () => {
-      const missing = onDisk.filter((f) => !(f in weights));
-      expect(
-        missing,
-        'launcher test files without a weight in ci-group-weights.json: regenerate it (docs/ci.md, "Shard weights")',
-      ).toEqual([]);
-      const gone = Object.keys(weights).filter((f) => !onDisk.includes(f));
-      expect(gone, 'ci-group-weights.json names files that no longer exist: regenerate it').toEqual(
-        [],
+    // A new, renamed or deleted test file must not need a weights regeneration to merge: a file
+    // with no weight gets the default weight and a stale weight is ignored; both only warn.
+    const resolved = resolveWeights(onDisk, weights);
+    if (resolved.unweighted.length > 0 || resolved.stale.length > 0) {
+      console.warn(
+        `ci-group-weights.json is out of date (unweighted files get the median weight): ${[
+          ...resolved.unweighted.map((f) => `+${f}`),
+          ...resolved.stale.map((f) => `-${f}`),
+        ].join(', ')}. Regenerate it (docs/ci.md, "Shard weights").`,
       );
-    });
+    }
 
     it('stay within 30% of each other by modelled time (else regenerate the weights and repack)', () => {
       const groups = assign(onDisk);
@@ -104,7 +104,7 @@ describe('ci test groups', () => {
         name,
         seconds: modelSeconds(
           (groups.get(name) ?? []).map((f) => ({
-            seconds: weights[f] ?? 0,
+            seconds: resolved.seconds[f] ?? 0,
             size: statSync(f).size,
           })),
         ),
