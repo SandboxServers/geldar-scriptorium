@@ -2,9 +2,10 @@
 
 The session container has no route out. Its only way to a remote host is this Squid proxy, which sits on both the `inside` (internal) and `outside` networks.
 
-Two allowlists decide what Squid forwards, both `dstdomain` (exact host names):
+Three allowlists decide what Squid forwards, both `dstdomain` (exact host names):
 
 - `allowlist-vendor.txt` (committed here): Claude Code uses `api.anthropic.com`, `claude.ai` and `platform.claude.com`; the direct ChatGPT provider uses `api.openai.com` and `auth.openai.com`. Entries are exact hosts.
+- `allowlist-harness.txt` (the `allowed_harness` ACL, not committed): per player. The launcher writes it into the player's `pub/` folder and sets `GELDAR_HARNESS_ALLOWLIST` to it. For a `copilot` player it holds `api.github.com` and `api.enterprise.githubcopilot.com` (enterprise plan; another plan kind may need its own `api.<plan>.githubcopilot.com` host); for every other harness it matches nothing, like `harness-default.txt` (committed here), which compose mounts when the variable is unset.
 - `allowlist-world.txt` (not committed): the MCP host from the player's `player.json`. The launcher writes it per session and compose mounts it.
 - `allowlist-world-ports.txt` (the `world_port` ACL, not committed): the effective port of the MCP URL. The launcher writes it into the player's `pub/` folder and sets `GELDAR_WORLD_PORTS` to it. Compose mounts `world-ports-default.txt` (committed here, holds `443`) when `GELDAR_WORLD_PORTS` is unset.
 

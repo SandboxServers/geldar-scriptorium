@@ -91,6 +91,7 @@ describe('hostile harness: state permissions', () => {
       'pub/': 0o755,
       'pub/allowlist-world.txt': 0o644,
       'pub/allowlist-world-ports.txt': 0o644,
+      'pub/allowlist-harness.txt': 0o644,
       'session/': 0o700,
       'session/f': 0o600,
       'session/export/': 0o755,

@@ -27,7 +27,17 @@ mount_q() {
 # allowlist-world-ports.txt. 0644 in a 0755 directory, because Squid runs without capabilities
 # and cannot read a private file.
 write_allowlist() {
-  local sd=$1 url=$2 host port
+  local sd=$1 url=$2 host port harness
+  # The per-player harness hosts: only copilot gets any (image/proxy/harness-default.txt is the
+  # no-host content). An unknown or blank harness fails closed.
+  case ${PL_HARNESS-} in
+    copilot) harness=$'api.github.com
+api.enterprise.githubcopilot.com
+' ;;
+    claude | chatgpt | local | codex) harness=$'# No hosts: the harness allowlist of a player whose harness has no extra host.
+' ;;
+    *) die 1 harness_unsupported "${PL_NAME-player}" ;;
+  esac
   host=${url#*://}
   host=${host%%/*}
   port=""
@@ -47,6 +57,8 @@ write_allowlist() {
   chmod 644 "$sd/allowlist-world.txt"
   printf '%s\n' "$port" > "$sd/allowlist-world-ports.txt"
   chmod 644 "$sd/allowlist-world-ports.txt"
+  printf '%s' "$harness" > "$sd/allowlist-harness.txt"
+  chmod 644 "$sd/allowlist-harness.txt"
 }
 
 # H-06: the override. Absolute host paths only; one read-only bind per kit entry.
@@ -173,6 +185,7 @@ start_session() {
   ov="$sd/override.yml"
   wl="$d/pub/allowlist-world.txt"
   wp="$d/pub/allowlist-world-ports.txt"
+  hl="$d/pub/allowlist-harness.txt"
   files=(-f "$share/compose/session.yml" -f "$ov")
   extra=$(gp_env GELDAR_EXTRA_COMPOSE)
   if [ -n "$extra" ]; then
@@ -202,7 +215,7 @@ start_session() {
     fi
     export GELDAR_UID=1000 GELDAR_GID=1000 GELDAR_WORKSPACE="geldar-ws-$id"
     export GELDAR_CLI_HOME="geldar-cli-$id-claude" KIT_IMAGE="$PL_KIT_IMAGE"
-    export GELDAR_WORLD_ALLOWLIST="$wl" GELDAR_WORLD_PORTS="$wp" GELDAR_MODE="$cmode"
+    export GELDAR_WORLD_ALLOWLIST="$wl" GELDAR_WORLD_PORTS="$wp" GELDAR_HARNESS_ALLOWLIST="$hl" GELDAR_MODE="$cmode"
     if [ "$mode" = run ]; then
       docker_cmd compose "${args[@]}" run --rm ${tty:+$tty} --label geldar.role=session \
         session "${words[@]}" < /dev/null > "$out"
@@ -217,7 +230,7 @@ start_session() {
     unset GELDAR_MCP_TOKEN GELDAR_DEV_MCP_URL CLAUDE_CODE_OAUTH_TOKEN
     export GELDAR_UID=1000 GELDAR_GID=1000 GELDAR_WORKSPACE="geldar-ws-$id"
     export GELDAR_CLI_HOME="geldar-cli-$id-claude" KIT_IMAGE="$PL_KIT_IMAGE"
-    export GELDAR_WORLD_ALLOWLIST="$wl" GELDAR_WORLD_PORTS="$wp" GELDAR_MODE="$cmode"
+    export GELDAR_WORLD_ALLOWLIST="$wl" GELDAR_WORLD_PORTS="$wp" GELDAR_HARNESS_ALLOWLIST="$hl" GELDAR_MODE="$cmode"
     docker_cmd compose "${args[@]}" down --remove-orphans > /dev/null 2>&1
   )
   if [ "$rc" -eq 125 ]; then

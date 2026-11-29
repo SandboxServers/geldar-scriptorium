@@ -273,6 +273,7 @@ function Invoke-PlayerCompose([string]$Id, [string[]]$ComposeArgs) {
     GELDAR_DEPLOY_KEY_FILE = "$d/deploy-key"
     GELDAR_WORLD_ALLOWLIST = "$d/pub/allowlist-world.txt"
     GELDAR_WORLD_PORTS = "$d/pub/allowlist-world-ports.txt"
+    GELDAR_HARNESS_ALLOWLIST = "$d/pub/allowlist-harness.txt"
   }
   if ($script:PL_SECRET_MCP) { $set['GELDAR_MCP_TOKEN'] = $script:PL_SECRET_MCP }
   if ($script:PL_HARNESS -cin @('chatgpt', 'copilot') -and -not $env:GELDAR_RUN_MODEL) { $set['GELDAR_RUN_MODEL'] = $script:PL_MODEL }

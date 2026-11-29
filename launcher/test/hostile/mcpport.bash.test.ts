@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -102,6 +102,29 @@ if (bash) {
       }
       const m = /^GELDAR_WORLD_PORTS=(.*)$/m.exec(readFileSync(out, 'utf8'));
       expect(m?.[1]?.replace(/\r$/, '').replace(/\\/g, '/')).toMatch(/allowlist-world-ports\.txt$/);
+    });
+
+    it('a pre-existing pub/ without the harness file gets it, and the env names it', {
+      timeout: T,
+    }, () => {
+      const { w, p, b, out } = session(GOOD, 'https://world.example.com:18443/p/x');
+      expect(b.status, b.stderr).toBe(0);
+      const f = join(p.stateDir, 'pub', 'allowlist-harness.txt');
+      rmSync(f);
+      rmSync(out);
+      const env = {
+        ...w.env,
+        GELDAR_SHARE: bashPath(shareWith(GOOD)),
+        FAKE_SESSION: bashPath(join(w.root, 'dump.sh')),
+        FAKE_OUT: bashPath(out),
+      };
+      const again = run(bash, ['__session', 'abc', 'play'], { env, cwd: p.clone, timeoutMs: T });
+      expect(again.status, again.stderr).toBe(0);
+      expect(readFileSync(f, 'utf8')).toMatch(/^# No hosts/);
+      const m = /^GELDAR_HARNESS_ALLOWLIST=(.*)$/m.exec(readFileSync(out, 'utf8'));
+      expect(m?.[1]?.replace(/\r$/, '').replace(/\\/g, '/')).toMatch(
+        /pub\/allowlist-harness\.txt$/,
+      );
     });
 
     it('a default https url writes 443', { timeout: T }, () => {

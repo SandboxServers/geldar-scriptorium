@@ -9,6 +9,7 @@ const confPath = resolve(repoRoot, 'image/proxy/squid.conf');
 const vendorPath = resolve(repoRoot, 'image/proxy/allowlist-vendor.txt');
 const conf = readFileSync(confPath, 'utf8');
 const vendor = readFileSync(vendorPath, 'utf8');
+const defaultHarnessPath = resolve(repoRoot, 'image/proxy/harness-default.txt');
 const defaultPortsPath = resolve(repoRoot, 'image/proxy/world-ports-default.txt');
 
 // Non-blank, non-comment lines of a Squid config or an allowlist.
@@ -72,6 +73,20 @@ describe('squid policy (structure)', () => {
     expect(vendorProblems(vendor)).toEqual([]);
   }, 120_000);
 
+  it('the vendor allowlist has no Copilot host (those live in the per-player harness list)', () => {
+    expect(vendor).not.toMatch(/github/i);
+    expect(activeLines(readFileSync(defaultHarnessPath, 'utf8'))).toEqual([]);
+  });
+
+  it('the allowed_harness acl and its allow rule sit before deny all', () => {
+    const lines = activeLines(conf);
+    expect(lines).toContain('acl allowed_harness dstdomain "/etc/squid/allowlist-harness.txt"');
+    const access = lines.filter((l) => l.startsWith('http_access'));
+    const i = access.indexOf('http_access allow allowed_harness Safe_ports');
+    expect(i).toBe(access.indexOf('http_access allow allowed_vendor Safe_ports') + 1);
+    expect(i).toBeLessThan(access.indexOf('http_access deny all'));
+  });
+
   it('a config that allows all before deny all is rejected by the same checker', () => {
     const variant = conf.replace(
       'http_access deny all',
@@ -99,6 +114,7 @@ describe('squid policy (structure)', () => {
       'http_access deny CONNECT port_80',
       'http_access deny CONNECT !SSL_ports !world_port',
       'http_access allow allowed_vendor Safe_ports',
+      'http_access allow allowed_harness Safe_ports',
       'http_access allow allowed_world world_port',
       'http_access deny all',
     ]);
@@ -146,6 +162,8 @@ describe.skipIf(!ready)('squid policy (Squid parses the shipped config)', () => 
         `${emptyWorld}:/etc/squid/allowlist-world.txt:ro`,
         '-v',
         `${defaultPortsPath}:/etc/squid/allowlist-world-ports.txt:ro`,
+        '-v',
+        `${defaultHarnessPath}:/etc/squid/allowlist-harness.txt:ro`,
         '--entrypoint',
         'squid',
         SQUID_IMAGE,

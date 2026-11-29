@@ -1,0 +1,1 @@
+# No hosts: the harness allowlist of a player whose harness has no extra host.

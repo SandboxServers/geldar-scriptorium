@@ -38,7 +38,7 @@ These options are not in the Patron's guide ([template/README.md](../template/RE
 - `mcp_port`: the world's MCP port, digits only, 1024 to 65535. Blank means only ports 80 and 443 are accepted. On every port the URL's scheme and host must equal those of `mcp_base` (or of the shard's `mcp_base_<shard>`; the port is shared, not per shard), and a non-default port must also equal `mcp_port`.
 - `private_only_shards`: shard names separated by commas. Their player repositories must be private. Blank in the shipped file: all shards are currently watched, and the list is revisited later.
 
-Each session writes the world's host and effective port for the proxy (`pub/allowlist-world.txt` and `pub/allowlist-world-ports.txt`). The proxy reaches the world on that port (Squid's `world_port` ACL), and it refuses CONNECT to port 80.
+Each session writes the world's host and effective port for the proxy (`pub/allowlist-world.txt` and `pub/allowlist-world-ports.txt`). The proxy reaches the world on that port (Squid's `world_port` ACL), and it refuses CONNECT to port 80. It also writes `pub/allowlist-harness.txt`: the two GitHub Copilot hosts for a `copilot` player, no hosts for any other harness. Squid reads these files when it starts, so a player whose harness changed needs a restart to reload them.
 
 ## The session flow
 

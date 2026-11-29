@@ -326,6 +326,7 @@ describe('player compose: the proxies', () => {
       '../proxy/allowlist-vendor.txt:/etc/squid/allowlist-vendor.txt:ro',
       '${GELDAR_WORLD_ALLOWLIST:?}:/etc/squid/allowlist-world.txt:ro',
       '${GELDAR_WORLD_PORTS:-../proxy/world-ports-default.txt}:/etc/squid/allowlist-world-ports.txt:ro',
+      '${GELDAR_HARNESS_ALLOWLIST:-../proxy/harness-default.txt}:/etc/squid/allowlist-harness.txt:ro',
     ]) {
       expect(session).toContain(mount);
       expect(items('proxy-player', 'volumes')).toContain(mount);
