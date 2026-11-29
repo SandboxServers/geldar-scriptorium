@@ -35,7 +35,7 @@ import {
   writeAutoStop,
   writePrivate,
 } from './state.ts';
-import { firstErrLine } from './stderr.ts';
+import { lastErrLine } from './stderr.ts';
 import type { SyncResult } from './upstream.ts';
 import { GIT_ENV, hardenedArgs, syncUpstream, UPSTREAM_ERR } from './upstream.ts';
 
@@ -423,7 +423,7 @@ export class Supervisor {
       // The recorded stop reason (when the run gave one) is in this log line and the session stream only.
       const reason = readStopReason(this.path(`session-${n}.jsonl`));
       const childErr =
-        s.harness === 'copilot' && !ok ? firstErrLine(this.path(`session-${n}.err`)) : '';
+        s.harness === 'copilot' && !ok ? lastErrLine(this.path(`session-${n}.err`)) : '';
       this.log(
         `run=${n} turns=${turns} cost=${cost} secs=${secs} exit=${code} result=${last} delay=${delay} fails=${fails}${reason ? ` reason=${reason}` : ''}${childErr ? ` stderr=${JSON.stringify(childErr)}` : ''}`,
       );
