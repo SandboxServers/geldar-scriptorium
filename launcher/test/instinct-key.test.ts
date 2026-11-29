@@ -154,7 +154,8 @@ for (const l of launchers) {
       linkSync(real, join(w.s.w.root, 'second-name'));
       r = w.set(real);
       expect(r.status).toBe(1);
-      expect(r.stderr).toMatch(/not a plain file of yours with one link/);
+      // PowerShell reports a hard link as a link (its LinkType), bash by the link count; both refuse.
+      expect(r.stderr).toMatch(/not a plain file of yours with one link|is a link/);
       const fifo = join(w.s.w.root, 'fifo-key');
       expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
       r = run(l, ['instinct-key', 'set', '--file', w.arg(fifo)], {
