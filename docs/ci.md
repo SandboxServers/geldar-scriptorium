@@ -60,9 +60,10 @@ time each for `hostile-a` and `hostile-b`):
 
 The launcher shards are packed from measured per-file seconds (next section):
 
-- `launcher-a` and `launcher-b`: files listed by name in `ci-groups.ts`.
-- `launcher-c`: every other launcher file, including new ones. It is the
-  catch-all, so keep it the lightest. `core-timing` stays here on purpose.
+- `launcher-a`: upgrade.pwsh, upgrade.bash, session, new (modelled about 429 s).
+- `launcher-b`: twelve files listed by name in `ci-groups.ts` (about 428 s).
+- `launcher-c`: every other launcher file, including new ones (about 382 s). It
+  is the catch-all, so keep it the lightest. `core-timing` stays here on purpose.
 
 The rest: `image` is `tests/image/`, `tests/hostile/` and `tests/template/`;
 `rest` is every other test file. Run
@@ -72,17 +73,25 @@ one group.
 ### Shard weights
 
 `tools/repo-checks/src/ci-group-weights.json` holds the wall seconds of each
-launcher test file (its `generatedFrom` field names the runs it came from).
-Vitest starts the files of a shard longest first on about three workers (the
-4 vCPU runner), so a shard's test step takes about the larger of its longest
-file and its total seconds over three workers. `ci-weights.ts` models exactly
-that (a longest-first schedule on three workers). Checked against the measured
-test steps of run 46310168448 it was within 1.5 percent for all three launcher
-shards; predicting a different run from the first run's weights was off by up
-to 12 percent for a shard (per-file durations vary 5 to 20 percent between runs)
-and by 28 percent for `launcher-b`. `ci-groups.test.ts` fails when the
-launcher shards' modelled times differ by more than 30 percent, when a launcher
-file has no weight, or when a weight names a file that is gone.
+launcher test file (its `generatedFrom` field names the runs). The model in
+`ci-weights.ts` is how vitest schedules a shard: with no duration cache (CI)
+it starts the files largest first, each on the first free of about three workers
+(the 4 vCPU runner). A small file with a long test, such as the import shim
+`upgrade.pwsh.test.ts` (180 bytes, about 430 s), therefore starts last. An
+earlier model that started files longest first underestimated a shard by 38
+percent for that reason. Given each run's own per-file times, the size-ordered
+model reproduces all nine measured launcher shard test steps of three runs
+(46309874209, 46310168448, 46313109287; two different shard compositions) within
+1 percent.
+
+The weights themselves are the uncertain part. Predicting a run from the mean of
+the other two runs' per-file times was off by 1 to 41 percent per shard (mean 21
+percent): per-file times move 10 to 25 percent between runs and fall when fewer
+heavy files run beside them, and `upgrade.pwsh` alone took 429, 442 and 588 s.
+Treat a predicted shard time as good to about 20 percent.
+`ci-groups.test.ts` fails when the launcher shards' modelled times differ by more
+than 30 percent, when a launcher file has no weight, or when a weight names a file
+that is gone.
 
 To regenerate (after that test fails, or when a shard looks slow):
 
@@ -90,18 +99,20 @@ To regenerate (after that test fails, or when a shard looks slow):
    all the vitest jobs; they all upload timings, even when a job failed).
 2. `gh run download <run-id> -n vitest-launcher-a -D reports/<run-id>/launcher-a`
    and the same for `launcher-b` and `launcher-c`.
-3. `node tools/repo-checks/src/ci-weights.ts --note "<run ids and what they are>" reports/<newest>/*/*.json reports/<older>/*/*.json`
-   (newest first; a file's weight is its mean over the reports; add
-   `--newest-only "<regex>"` for files whose tests changed since the older run).
-4. Repack: put the heaviest files first onto the shard with the least modelled
-   time (`modelSeconds` in `ci-weights.ts`), keep `launcher-c` the lightest, edit the
-   claims in `ci-groups.ts`, and run `pnpm vitest run tools/repo-checks/src/ci-groups.test.ts`.
+3. `node tools/repo-checks/src/ci-weights.ts --note "<run ids and what they are>" <every report json>`.
+   A file's weight is its mean over the reports. `--only "<regex>=<text>"` limits the
+   files matching the regex to the reports whose path contains the text, for files
+   whose tests changed after the older runs.
+4. Repack: minimise the largest modelled shard time (`modelSeconds` in
+   `ci-weights.ts`, which takes each file's seconds and byte size), keep
+   `launcher-c` the lightest, edit the claims in `ci-groups.ts`, and run
+   `pnpm vitest run tools/repo-checks/src/ci-groups.test.ts`.
 
-Three shards are enough: `upgrade.pwsh` alone takes about 429 s, so no shard
-can finish faster than that, and the total (about 3,560 s over three workers) already
-fits under it. A fourth shard would add a runner and rename the required matrix
-checks for no gain. Only making `upgrade.pwsh` faster or splitting its cases
-would lower the floor.
+Three shards are enough: `upgrade.pwsh` alone takes 430 to 590 s, so no shard
+can finish faster than that, and the other files (about 3,100 s of file time)
+already fit beside it. A fourth shard would add a runner and rename the
+required matrix checks for no gain. Only making `upgrade.pwsh` faster or
+splitting its cases would lower the floor.
 
 ## The kit image build
 

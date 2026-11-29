@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -59,8 +59,8 @@ describe('ci test groups', () => {
     expect(groupOf('launcher/test/hostile/h11-gate.test.ts')).toBe('hostile-a');
     expect(groupOf('launcher/test/hostile/devworld.pwsh.test.ts')).toBe('hostile-b');
     expect(groupOf('launcher/test/upgrade.pwsh.test.ts')).toBe('launcher-a');
-    expect(groupOf('launcher/test/session.test.ts')).toBe('launcher-b');
-    expect(groupOf('launcher/test/bundle.test.ts')).toBe('launcher-c');
+    expect(groupOf('launcher/test/finish.test.ts')).toBe('launcher-b');
+    expect(groupOf('launcher/test/settings.test.ts')).toBe('launcher-c');
     expect(groupOf('launcher/test/core-timing.test.ts')).toBe('launcher-c');
   });
 
@@ -102,7 +102,12 @@ describe('ci test groups', () => {
       const groups = assign(onDisk);
       const modelled = launcher.map((name) => ({
         name,
-        seconds: modelSeconds((groups.get(name) ?? []).map((f) => weights[f] ?? 0)),
+        seconds: modelSeconds(
+          (groups.get(name) ?? []).map((f) => ({
+            seconds: weights[f] ?? 0,
+            size: statSync(f).size,
+          })),
+        ),
       }));
       const max = Math.max(...modelled.map((m) => m.seconds));
       const min = Math.min(...modelled.map((m) => m.seconds));

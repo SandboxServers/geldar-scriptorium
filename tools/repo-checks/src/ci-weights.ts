@@ -1,13 +1,13 @@
 /**
  * Per-file test durations that balance the CI shards (docs/ci.md, "Shard weights").
  *
- * Regenerate from the `vitest-<group>` artifacts of a recent green run:
+ * Regenerate from the `vitest-<group>` artifacts of recent green runs:
  *   gh run download <run-id> -n vitest-launcher-a -D reports/<run-id>/launcher-a   (and -b, -c)
- *   node tools/repo-checks/src/ci-weights.ts --note "run <run-id>" \
- *     --newest-only "upgrade\.(bash|pwsh)" reports/<run-id>/*\/*.json reports/<older-run>/*\/*.json
- * Reports are listed newest first; a file's weight is the mean of its durations over the reports,
- * or its duration in the first report that has it when it matches --newest-only (a file whose
- * test was changed since the older runs).
+ *   node tools/repo-checks/src/ci-weights.ts --note "runs ..." --only "core|pre=<run-id>" <every report json>
+ * (the --only text is matched against each report's path).
+ * A file's weight is the mean of its durations over the reports. `--only "<regex>=<text>"` limits
+ * the files matching the regex to the reports whose path contains the text (a file whose test was
+ * changed after the older runs).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -48,33 +48,47 @@ export function fileSeconds(report: unknown, known: Iterable<string>): Map<strin
   return out;
 }
 
-/** Mean per file over the reports (newest first); `newestOnly` files take the first report that has them. */
+/**
+ * Mean per file over the reports. `only` entries restrict matching files to the reports whose
+ * label contains the given text.
+ */
 export function mergeSeconds(
-  reports: Map<string, number>[],
-  newestOnly?: RegExp,
+  reports: { label: string; seconds: Map<string, number> }[],
+  only: [RegExp, string][] = [],
 ): Record<string, number> {
   const seen = new Map<string, number[]>();
-  for (const report of reports) {
-    for (const [file, seconds] of report) seen.set(file, [...(seen.get(file) ?? []), seconds]);
+  for (const { label, seconds } of reports) {
+    for (const [file, s] of seconds) {
+      const rule = only.find(([re]) => re.test(file));
+      if (rule !== undefined && !label.includes(rule[1])) continue;
+      seen.set(file, [...(seen.get(file) ?? []), s]);
+    }
   }
   const out: Record<string, number> = {};
   for (const [file, all] of [...seen].sort(([a], [b]) => a.localeCompare(b))) {
-    const used = newestOnly?.test(file) ? all.slice(0, 1) : all;
-    out[file] = Math.round((used.reduce((a, b) => a + b, 0) / used.length) * 10) / 10;
+    out[file] = Math.round((all.reduce((a, b) => a + b, 0) / all.length) * 10) / 10;
   }
   return out;
 }
 
+export interface Timed {
+  seconds: number;
+  /** Bytes of the file: vitest starts the largest files first when it has no cached durations. */
+  size: number;
+}
+
 /**
- * Modelled test-step seconds of a shard: files are started longest first on `workers` workers (the
- * shard cannot finish before its longest file). Measured against the CI shards in docs/ci.md.
+ * Modelled test-step seconds of a shard. Vitest (no duration cache in CI) hands the files to its
+ * workers largest file first, each to the first free worker, so a small file with a long test
+ * (an import shim such as upgrade.pwsh.test.ts) starts late. This reproduced all nine measured
+ * launcher shard times of three runs within 1 percent when given each run's own file durations.
  */
-export function modelSeconds(seconds: number[], workers = WORKERS): number {
+export function modelSeconds(files: Timed[], workers = WORKERS): number {
   const lanes = Array.from({ length: workers }, () => 0);
-  for (const s of [...seconds].sort((a, b) => b - a)) {
+  for (const f of [...files].sort((a, b) => b.size - a.size)) {
     let at = 0;
     for (let i = 1; i < lanes.length; i++) if ((lanes[i] ?? 0) < (lanes[at] ?? 0)) at = i;
-    lanes[at] = (lanes[at] ?? 0) + s;
+    lanes[at] = (lanes[at] ?? 0) + f.seconds;
   }
   return Math.max(0, ...lanes);
 }
@@ -87,17 +101,19 @@ function main(argv: string[]): void {
   const reports: string[] = [];
   let note = '';
   let out = WEIGHTS_PATH;
-  let newestOnly: RegExp | undefined;
+  const only: [RegExp, string][] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? '';
     if (arg === '--note') note = argv[++i] ?? '';
     else if (arg === '--out') out = argv[++i] ?? out;
-    else if (arg === '--newest-only') newestOnly = new RegExp(argv[++i] ?? '');
-    else reports.push(arg);
+    else if (arg === '--only') {
+      const [re = '', text = ''] = (argv[++i] ?? '').split('=');
+      only.push([new RegExp(re), text]);
+    } else reports.push(arg);
   }
   if (reports.length === 0 || note === '') {
     console.error(
-      'usage: ci-weights.ts --note "<run ids>" [--out f] [--newest-only re] <report.json>...',
+      'usage: ci-weights.ts --note "<run ids>" [--out f] [--only "re=text"] <report.json>...',
     );
     process.exitCode = 2;
     return;
@@ -119,8 +135,11 @@ function main(argv: string[]): void {
     generatedFrom: note,
     workers: WORKERS,
     files: mergeSeconds(
-      parsed.map((report) => fileSeconds(report, keys)),
-      newestOnly,
+      parsed.map((report, i) => ({
+        label: reports[i] ?? '',
+        seconds: fileSeconds(report, keys),
+      })),
+      only,
     ),
   };
   writeFileSync(out, `${JSON.stringify(weights, null, 2)}\n`);
