@@ -13,12 +13,24 @@ export interface PortCase {
   // Optional: the player's shard, and the value of mcp_base_<shard> (absent: no such key).
   shard?: string;
   shardBase?: string;
+  // Optional: write mcp_base_<keyShard>=<keyBase> instead, so the key and the shard differ.
+  keyShard?: string;
+  keyBase?: string;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const portCases = JSON.parse(
   readFileSync(join(here, 'mcp-port-cases.json'), 'utf8'),
 ) as PortCase[];
+
+// The mcp_base_<shard> line of a row: keyShard/keyBase when given, else shard/shardBase.
+function confKeyLine(c: PortCase): string {
+  if (c.keyShard !== undefined && c.keyBase !== undefined)
+    return `mcp_base_${c.keyShard}=${c.keyBase}\n`;
+  if (c.shard !== undefined && c.shardBase !== undefined)
+    return `mcp_base_${c.shard}=${c.shardBase}\n`;
+  return '';
+}
 
 // One temp share dir per row, holding only that row's world.conf. The table's rows never read the
 // shipped file; the shipped test below reads it on its own.
@@ -27,7 +39,7 @@ function makeShare(c: PortCase): string {
   mkdirSync(join(dir, 'config'));
   writeFileSync(
     join(dir, 'config', 'world.conf'),
-    `mcp_base=${c.base}\nmcp_port=${c.port}\n${c.shard !== undefined && c.shardBase !== undefined ? `mcp_base_${c.shard}=${c.shardBase}\n` : ''}`,
+    `mcp_base=${c.base}\nmcp_port=${c.port}\n${confKeyLine(c)}`,
   );
   return dir;
 }
@@ -85,7 +97,7 @@ export function mcpPortSuite(launcher: Launcher): void {
             const lib = quote(join(repoRoot, 'launcher', 'lib', 'player.ps1'));
             const rows = idx.map(
               (i) =>
-                `$env:GELDAR_SHARE = '${quote(dirs[i])}'; if (Test-McpUrl '${quote(portCases[i].url)}' -Shard '${portCases[i].shard ?? ''}') { 'ok' } else { 'no' }`,
+                `$env:GELDAR_SHARE = '${quote(dirs[i])}'; if (Test-McpUrl '${quote(portCases[i].url)}' -Shard '${quote(portCases[i].shard ?? '')}') { 'ok' } else { 'no' }`,
             );
             r = runLib(launcher, { bash: '', pwsh: `. '${lib}'; ${rows.join('; ')}` });
           }

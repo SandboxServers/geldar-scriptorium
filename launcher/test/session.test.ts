@@ -240,6 +240,55 @@ stat -c %a "$GELDAR_WORLD_ALLOWLIST" > "${modeOut}"
     if (!win) expect(text(join(w.root, 'al-mode.txt')).trim()).toBe('644');
   });
 
+  // Shipped world.conf: mcp_base is the default host, mcp_base_nf the nf host. The shard in
+  // player.json picks which one read_player accepts, and write_allowlist then holds that host alone.
+  describe('per-shard MCP base wiring', () => {
+    const NF = 'https://mcp.neoforge.geldar.sandboxservers.games';
+    const shardPlayer = (w: World, id: string, shard: string, base: string) => {
+      const p = player(w, id, {}, `${base}/p/${id}`);
+      const f = join(p.clone, 'player.json');
+      const j = JSON.parse(text(f));
+      j.shard = shard;
+      writeFileSync(
+        f,
+        `${JSON.stringify(j, null, 2)}
+`,
+      );
+      git(p.clone, ['add', '-A'], gitEnv(w));
+      git(p.clone, ['commit', '-m', 'shard'], gitEnv(w));
+      return p;
+    };
+    const prepare = (w: World, p: Player) =>
+      run(launcher, ['__prepare', p.id, 'play'], {
+        env: envOf(launcher, w, { FAKE_OUT: bashPath(join(w.root, `env-${p.id}.txt`)) }),
+        timeoutMs: 120_000,
+      });
+
+    it('accepts shard nf with the nf URL and the allowlist holds only the nf host', () => {
+      const w = makeWorld();
+      const p = shardPlayer(w, 'nf-ok', 'nf', NF);
+      const r = start(launcher, w, p);
+      expect(r.status, r.stderr).toBe(0);
+      const pub = readFileSync(join(w.state, p.id, 'pub', 'allowlist-world.txt'), 'utf8');
+      expect(pub).toBe('mcp.neoforge.geldar.sandboxservers.games\n');
+      expect(pub).not.toContain(FIXTURE_MCP_HOST);
+    });
+
+    it('refuses shard commons with the nf URL', () => {
+      const w = makeWorld();
+      const r = prepare(w, shardPlayer(w, 'nf-bad1', 'commons', NF));
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain('mcp_url');
+    });
+
+    it('refuses shard nf with the default-host URL', () => {
+      const w = makeWorld();
+      const r = prepare(w, shardPlayer(w, 'nf-bad2', 'nf', new URL(FIXTURE_MCP_URL).origin));
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain('mcp_url');
+    });
+  });
+
   it('5. H-19: only the share compose file and the override are used', () => {
     const w = makeWorld();
     const p = player(w, 'five', {

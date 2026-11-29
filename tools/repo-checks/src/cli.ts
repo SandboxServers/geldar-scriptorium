@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { checkFileCaps, HARD_CAP, SOFT_CAP } from './file-caps.ts';
 import { findCrlfInIndex } from './line-endings.ts';
 import { checkTwinDrift } from './twin-drift.ts';
+import { checkWorldConf } from './world-conf.ts';
 
 function git(args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -60,6 +61,11 @@ for (const finding of checkTwinDrift({
   parityText: readFileSync('launcher/test/parity.ts', 'utf8'),
 })) {
   console.log(`error: twin drift: ${finding}`);
+  failed = true;
+}
+
+for (const finding of checkWorldConf(readFileSync('launcher/config/world.conf', 'utf8'))) {
+  console.log(`error: ${finding}`);
   failed = true;
 }
 

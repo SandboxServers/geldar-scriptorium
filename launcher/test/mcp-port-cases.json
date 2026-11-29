@@ -151,7 +151,7 @@
   },
   {
     "base": "https://world.example.com:18443",
-    "port": "\u0661\u0668\u0664\u0664\u0663",
+    "port": "١٨٤٤٣",
     "url": "https://world.example.com:18443/p/x",
     "ok": false
   },
@@ -536,5 +536,91 @@
     "ok": false,
     "shard": "nf",
     "shardBase": " "
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "NF",
+    "keyShard": "nf",
+    "keyBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "NF",
+    "keyShard": "nf",
+    "keyBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf2",
+    "keyShard": "nf",
+    "keyBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.geldar.example.com/p/x",
+    "ok": true,
+    "shard": "nf2",
+    "keyShard": "nf",
+    "keyBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf-",
+    "keyShard": "nf",
+    "keyBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "n*",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "NF",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com./p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://user@mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "nf",
+    "shardBase": "https://mcp.nf.geldar.example.com"
+  },
+  {
+    "base": "https://mcp.geldar.example.com",
+    "port": "",
+    "url": "https://mcp.nf.geldar.example.com/p/x",
+    "ok": false,
+    "shard": "commons",
+    "keyShard": "nf",
+    "keyBase": "https://mcp.nf.geldar.example.com"
   }
 ]

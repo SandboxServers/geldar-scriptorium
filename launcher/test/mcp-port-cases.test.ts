@@ -9,7 +9,7 @@ describe('mcp_port case table (shape)', () => {
     for (const row of portCases) {
       expect(
         Object.keys(row)
-          .filter((k) => k !== 'shard' && k !== 'shardBase')
+          .filter((k) => !['shard', 'shardBase', 'keyShard', 'keyBase'].includes(k))
           .sort(),
       ).toEqual(['base', 'ok', 'port', 'url']);
       expect(typeof row.base).toBe('string');
@@ -21,7 +21,7 @@ describe('mcp_port case table (shape)', () => {
 
   it('has no duplicate rows', () => {
     const keys = portCases.map((r) =>
-      JSON.stringify([r.base, r.port, r.url, r.shard, r.shardBase]),
+      JSON.stringify([r.base, r.port, r.url, r.shard, r.shardBase, r.keyShard, r.keyBase]),
     );
     expect(new Set(keys).size).toBe(keys.length);
   });

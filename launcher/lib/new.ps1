@@ -10,10 +10,11 @@ function Invoke-GpSleep([double]$Seconds) {
   Start-Sleep -Seconds $Seconds
 }
 
-# A base address: scheme and host only; the host rules are those of Test-McpUrl.
-function Test-BaseUrl([string]$Url) {
+# A base address: scheme and host only; the host rules are those of Test-McpUrl. The optional
+# shard is the one whose base this is (Read-Player checks a shard's URL the same way).
+function Test-BaseUrl([string]$Url, [string]$Shard = '') {
   if (-not [regex]::IsMatch($Url, '^https?://[^/@?# ]+\z')) { return $false }
-  return (Test-McpUrl "$Url/p/x" -Base)
+  return (Test-McpUrl "$Url/p/x" -Base -Shard $Shard)
 }
 
 # Reads the token file: one line, trimmed, nothing after it. Returns the token.
@@ -395,14 +396,15 @@ function Copy-TemplateInto([string]$Url, [string]$Tag, [string]$Clone) {
   if ($kit -and -not $repo) { Die 1 kit_version_bad }
   if (-not [regex]::IsMatch($shard, '^[a-z][a-z0-9-]{0,30}\z')) { Die 1 bad_shard }
   if ($mock) {
-    if (-not (Test-BaseUrl $mock)) { Die 1 bad_url }
+    if (-not (Test-BaseUrl $mock $shard)) { Die 1 bad_url }
     $base = $mock
   } else {
     # A shard with a non-blank mcp_base_<shard> key uses that base; blank or absent means mcp_base.
     $base = Get-WorldConf "mcp_base_$shard"
     if (-not $base) { $base = Get-WorldConf 'mcp_base' }
     if (-not $base) { Die 1 no_world }
-    if (-not (Test-BaseUrl $base)) { Die 1 bad_url }
+    if (-not (Test-BaseUrl $base $shard)) { Die 1 bad_url }
+    if ($shard -cne 'commons' -and -not (Get-WorldConf "mcp_base_$shard")) { Say shard_base_default $shard }
   }
   $token = ''
   if ($tokfile) { $token = Read-TokenFile $tokfile }

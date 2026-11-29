@@ -14,7 +14,8 @@ Every message geldar-play prints has a section below, named by its key in `launc
 | `copilot_stored` | The GitHub Copilot token was written into this player's own volume. The token is never printed. |
 | `copilot_ready` | The GitHub Copilot token is present for this player. This is information, not a failure. |
 | `public_notice` | The player's repository is public, memory included. This is information, not a failure. |
-| `mock_note` | The player was made with --mock. A mock player plays only through the dev-world setting (GELDAR_DEV_MCP_URL) or a world.conf whose `mcp_base` is the mock's address. This is information, not a failure. |
+| `mock_note` | The player was made with --mock. A mock player plays only through the dev-world setting (GELDAR_DEV_MCP_URL) or a world.conf whose address for its shard is the mock's address (`mcp_base_<shard>`, or `mcp_base` when the shard has none). This is information, not a failure. |
+| `shard_base_default` | `new` found no separate MCP address (`mcp_base_<shard>`) for the shard you named, so the player gets the default `mcp_base` address. If that shard has its own address, the world.conf on this machine is old or damaged: update the launcher. `new` does not stop. |
 | `many_players` | More than three players were started together. Each one uses your plan's limits, so start with one and watch. |
 | `dev_world_active` | GELDAR_DEV_MCP_URL is set and valid, so this launch uses a world on your machine. The message repeats the URL. See the testing section. |
 | `session_start` | A session is starting. Closing it saves the player's memory. |
@@ -37,9 +38,11 @@ Every message geldar-play prints has a section below, named by its key in `launc
 
 ## The world address and port
 
-`mcp_port` in `launcher/config/world.conf` is the port of the world's MCP, set by the owner. It holds digits only, from 1024 to 65535, with no leading zero. On every port, the host of a player's server address must equal the host of `mcp_base`. Ports 80 and 443 are accepted only on that host, and any other port must also equal `mcp_port`. Blank means only ports 80 and 443 are accepted, and still only on the `mcp_base` host. When it is set, `mcp_base` carries the same port, for example `https://world.example:18443`.
+`mcp_port` in `launcher/config/world.conf` is the port of the world's MCP, set by the owner. It holds digits only, from 1024 to 65535, with no leading zero. On every port, the host of a player's server address must equal the host of the player's own base. That base is `mcp_base_<shard>` when the player's shard has a non-blank key of that name in world.conf, and `mcp_base` otherwise. Ports 80 and 443 are accepted only on that host, and any other port must also equal `mcp_port`. Blank means only ports 80 and 443 are accepted, and still only on that base's host. When it is set, `mcp_base` carries the same port, for example `https://world.example:18443`.
 
 A refused port is a refusal on purpose. The launcher sends a session only to the address and port the owner named, so a world URL with any other port is refused as `bad_url`, and nothing is created or contacted.
+
+The shard is a label the patron sets in player.json. It is not an authorization boundary: the shard's MCP still checks every `/p/<id>` request against that player's own token. Ports are not per shard: `mcp_port` is shared by all bases, and the port written in a base is not compared with it.
 
 ## Testing against a world on your own machine
 

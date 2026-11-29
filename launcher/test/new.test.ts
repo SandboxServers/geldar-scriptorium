@@ -224,13 +224,23 @@ private_only_shards=
     const a = setupWorld(conf('https://nf.world.test'));
     const ra = newRun(l, a, [ID, '--shard', 'nf', '--public']);
     expect(ra.status, ra.stderr).toBe(0);
+    expect(ra.stderr).not.toContain('No separate MCP address');
     expect(url(a)).toBe(`https://nf.world.test/p/${ID}`);
     const b = setupWorld(conf('https://nf.world.test'));
     expect(newRun(l, b, [ID, '--shard', 'other', '--public']).status).toBe(0);
     expect(url(b)).toBe(`https://world.test/p/${ID}`);
     const c = setupWorld(conf(''));
-    expect(newRun(l, c, [ID, '--shard', 'nf', '--public']).status).toBe(0);
+    const rc = newRun(l, c, [ID, '--shard', 'nf', '--public']);
+    expect(rc.status, rc.stderr).toBe(0);
+    expect(rc.stderr).toContain('No separate MCP address is set for shard nf');
     expect(url(c)).toBe(`https://world.test/p/${ID}`);
+    // A shard base on the shared non-default port is accepted, as read_player accepts it.
+    const e = setupWorld(
+      'mcp_base=https://world.test\nmcp_base_nf-x=https://nf.world.test:18443\nmcp_port=18443\nprivate_only_shards=\n',
+    );
+    const re = newRun(l, e, [ID, '--shard', 'nf-x', '--public']);
+    expect(re.status, re.stderr).toBe(0);
+    expect(url(e)).toBe(`https://nf.world.test:18443/p/${ID}`);
     for (const bad of ['https://127.0.0.1', 'https://nf.internal', 'https://localhost', 'junk']) {
       const d = setupWorld(conf(bad));
       const rd = newRun(l, d, [ID, '--shard', 'nf', '--public']);
