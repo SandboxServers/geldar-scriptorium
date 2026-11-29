@@ -260,6 +260,8 @@ function Invoke-PlayerCompose([string]$Id, [string[]]$ComposeArgs) {
   $rest = $d -replace '^[A-Za-z]:', ''
   if ([regex]::IsMatch($rest, '[\x00-\x1F\x7F,:]')) { Die 1 bad_state_path }
   Set-PlayerRemote $Id
+  # The stored settings go in for an up; a refusal ends the verb before compose is called.
+  if ($ComposeArgs.Count -ge 1 -and $ComposeArgs[0] -ceq 'up') { Read-PlayerSettings $Id } else { $script:SET_LIST = @() }
   Set-PlayerSecrets $Id
   $sd = Get-ShareDir
   $unset = 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'GELDAR_DEV_MCP_URL', 'GELDAR_MCP_URL', 'GELDAR_MCP_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'
@@ -285,6 +287,7 @@ function Invoke-PlayerCompose([string]$Id, [string[]]$ComposeArgs) {
     if ($script:PL_SECRET_KEY) { $set['GELDAR_LOCAL_API_KEY'] = $script:PL_SECRET_KEY }
     if (-not $env:GELDAR_RUN_MODEL) { $set['GELDAR_RUN_MODEL'] = $script:PL_MODEL }
   }
+  foreach ($e in $script:SET_LIST) { $set[$e.Name] = $e.Value }
   $saved = @{}
   foreach ($n in @($unset + @($set.Keys))) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
   try {
@@ -434,12 +437,14 @@ function Verb-start {
   $id = [string]$args[0]
   Read-Player $id
   Assert-PlayerReady $id
+  Read-PlayerSettings $id
   Lock-Acquire $id
   Write-PlayerAllowlist $id
   Initialize-PlayerWorkspace $id
   Send-PlayerSheet $id
   Invoke-PlayerCompose $id @('up', '-d')
   if ($LASTEXITCODE -ne 0) { Die 1 compose_failed }
+  Write-PlayerSettingsReport $id
   Say player_started $id
 }
 
@@ -449,11 +454,13 @@ function Verb-restart {
   $id = [string]$args[0]
   Read-Player $id
   Assert-PlayerReady $id
+  Read-PlayerSettings $id
   Lock-Acquire $id
   Write-PlayerAllowlist $id
   Send-PlayerSheet $id
   Invoke-PlayerCompose $id @('up', '-d', '--force-recreate')
   if ($LASTEXITCODE -ne 0) { Die 1 compose_failed }
+  Write-PlayerSettingsReport $id
   Say player_restarted $id
 }
 

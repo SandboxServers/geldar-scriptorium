@@ -233,6 +233,8 @@ pl_compose() {
     *[[:cntrl:]]* | *,* | *:*) die 1 bad_state_path ;;
   esac
   pl_keeper_remote "$id"
+  # The stored settings go in for an up; they are read here, outside the subshell, so a refusal ends the verb.
+  if [ "${1:-}" = up ]; then pl_settings_load "$id"; else SET_N=(); fi
   (
     unset GH_TOKEN GITHUB_TOKEN ANTHROPIC_API_KEY GELDAR_DEV_MCP_URL GELDAR_MCP_URL GELDAR_MCP_TOKEN CLAUDE_CODE_OAUTH_TOKEN
     unset GELDAR_LOCAL_BASE_URL GELDAR_LOCAL_API_KEY GELDAR_LOCAL_CONTEXT_TOKENS GELDAR_LOCAL_IMAGES
@@ -245,6 +247,7 @@ pl_compose() {
     if [ "$PL_HARNESS" = local ]; then local_export "$id"; fi
     export GELDAR_DEPLOY_KEY_FILE="$d/deploy-key" GELDAR_WORLD_ALLOWLIST="$d/pub/allowlist-world.txt"
     export GELDAR_WORLD_PORTS="$d/pub/allowlist-world-ports.txt" GELDAR_HARNESS_ALLOWLIST="$d/pub/allowlist-harness.txt"
+    pl_settings_export
     docker_cmd compose -p "geldar-player-$id" -f "$share/compose/player.yml" "$@"
   )
 }
@@ -348,11 +351,13 @@ verb_start() {
   [ $# -eq 1 ] || die 2 usage
   read_player "$1"
   pl_ready "$1"
+  pl_settings_load "$1"
   lock_acquire "$1"
   pl_allowlist "$1"
   pl_prepare_ws "$1"
   pl_deliver_sheet "$1"
   pl_compose "$1" up -d || die 1 compose_failed
+  pl_settings_report "$1"
   say player_started "$1"
 }
 
@@ -361,10 +366,12 @@ verb_restart() {
   [ $# -eq 1 ] || die 2 usage
   read_player "$1"
   pl_ready "$1"
+  pl_settings_load "$1"
   lock_acquire "$1"
   pl_allowlist "$1"
   pl_deliver_sheet "$1"
   pl_compose "$1" up -d --force-recreate || die 1 compose_failed
+  pl_settings_report "$1"
   say player_restarted "$1"
 }
 
