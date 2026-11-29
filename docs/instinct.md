@@ -57,6 +57,44 @@ A running player only picks a change up at the next `restart`. `start` and `rest
 files, and a notice when `GELDAR_INSTINCT` is on. Nothing here turns the step on by itself: with no file and no shell
 variable it stays off.
 
+## The instinct key
+
+The step reads the world with `wait` calls. A plain `wait` marks the events it returns as delivered in the world's shared
+state and ends the model's open wait, so the step reads with `peek: true`, which does neither. The world honours `peek`
+only on a connection that sends the header `x-geldar-instinct-key: <key>`; without it `peek` is ignored and the step
+would corrupt the shared state. So the step never talks to the world without a key: every connection it makes sends the
+header, and every `wait` it makes passes `peek: true` (with the existing `max_seconds` and cursor). Its `act` calls go
+over the same keyed connection.
+
+The key is a secret you choose, stored in a file and never passed in an environment variable or an argument:
+
+```
+geldar-play instinct-key set --file ./my-key.txt   # store it on this host (checked, mode 0600)
+geldar-play instinct-key --status                  # prints "present yes|no" and "valid yes|no"; exit 0 only if both yes
+```
+
+The rules, the same in the launcher, the delivery container and the step: a plain file of at most 256 bytes; one trailing
+newline is dropped; then at least 32 characters, each printable ASCII from `!` to `~` (so no space, tab or non-ASCII
+anywhere, and none at either end). A refusal names the rule, never the text.
+
+Where it lives: the launcher keeps it at `<state>/instinct-key` (mode 0600, directly in the state root next to the
+host-wide `settings.env`, outside `pub/` and outside every player folder). One key serves every player on the host.
+`start` and `restart` deliver it, with the same throwaway no-network container as the sheet, to
+`/vol/instinct/key` in the supervisor volume (mode 0600, owner 1001), even when the player has no sheet or roster.
+Delivery installs the key when the host has one and never deletes: removing the host key does not remove the copy
+already in a supervisor volume. If `GELDAR_INSTINCT` is on (from a settings file or the shell) and the host has no key,
+`start` and `restart` print a notice and carry on.
+
+The step reads `<GELDAR_INSTINCT_STATE>/key` once per run. With no key, or a key that breaks a rule, the step makes no
+world call at all (no connection, no wait) and returns a pass with the reason `no_key`; the model runs as usual. The
+supervisor logs `instinct: no key, the step did not run` for it, and the audit line carries `reason: no_key`. The key
+value never appears in `instinct.jsonl`, `last.json`, the supervisor log, any error text, the child's arguments or
+environment, or the connection logging.
+
+The world must hold the same key: it reads its copy from the file named by `GELDAR_MCP_INSTINCT_KEY_FILE` on the world
+side. Setting a key here that the world does not know is not an error the launcher can see: the world treats the
+connection as an ordinary one, ignores `peek`, and each wait then behaves like a plain wait.
+
 ## What reaches the model
 
 The model never sees the sheet. The step's facts are short phrases built from fixed wording and a few counts. They never
@@ -65,7 +103,7 @@ result kind, the reason, the forced flag and those facts.
 
 ## Forced passes
 
-Three situations always reach the model, whatever the habits say:
+Three situations always reach the model, whatever the habits say (a missing key, `no_key`, is a plain pass, not a forced one):
 
 1. Speech addressed to the agent.
 2. An agent in view for the first time.
@@ -82,5 +120,7 @@ text. The step only appends to the file.
 - The step only knows what the world reports in its wait replies. A thing it does not report is invisible to it.
 - The world's reply shapes are read by one adapter file. A change in the world's reply format makes the step pass to
   the model until the adapter is updated.
+- The key is a shared secret on one host: anyone who can read the state folder or the supervisor volume can read it.
+  The files are mode 0600, and the key never leaves them, but it is not encrypted.
 - Nothing here is verified against a live world. The tests use a fake world on loopback that answers the two tools
   the step calls.

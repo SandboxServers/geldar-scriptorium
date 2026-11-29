@@ -294,19 +294,26 @@ pl_prepare_ws() {
   die 1 player_ws_failed "$id"
 }
 
-# pl_deliver_sheet id: when the player has a stored sheet.json or roster.json, one throwaway kit container
-# with no network checks them and moves them into the supervisor volume's instinct folder (0600, owner
-# 1001). The container sees a read-only copy of the two files only, never the player's folder or workspace.
-# With neither file nothing runs. A refused file stops the start before compose is called (HC-26b).
+# pl_deliver_sheet id: when the player has a stored sheet.json or roster.json, or the host has a stored instinct
+# key, one throwaway kit container with no network checks them and moves them into the supervisor volume's
+# instinct folder (0600, owner 1001). The container sees a read-only copy of those files only, never the player's
+# folder or workspace. With none of them nothing runs. A refused file stops the start before compose is called
+# (HC-26b). The key is checked here too, and is installed only: a host without a key deletes nothing.
 pl_deliver_sheet() {
-  local id=$1 d tmp rc=0
+  local id=$1 d tmp rc=0 kf has_key=0
   d=$(player_dir "$id")
-  [ -f "$d/sheet.json" ] || [ -f "$d/roster.json" ] || return 0
+  kf=$(ik_file)
+  if ik_present "$kf"; then
+    ik_check "$kf" || die 1 ik_stored_bad "$IK_WHY" "$id"
+    has_key=1
+  fi
+  [ -f "$d/sheet.json" ] || [ -f "$d/roster.json" ] || [ "$has_key" -eq 1 ] || return 0
   tmp="$d/deliver"
   rm -rf "$tmp"
   private_mkdir "$d/deliver"
   [ ! -f "$d/sheet.json" ] || cp -- "$d/sheet.json" "$tmp/sheet.json" || rc=1
   [ ! -f "$d/roster.json" ] || cp -- "$d/roster.json" "$tmp/roster.json" || rc=1
+  [ "$has_key" -eq 0 ] || cp -- "$kf" "$tmp/key" || rc=1
   if [ "$rc" -eq 0 ]; then
     helper_run player-sheet "geldar-sheet-$id" "$PL_KIT_IMAGE" --network none --user 0:0 \
       --cap-add CHOWN --cap-add FOWNER -v "$tmp:/in:ro" -v "geldar-sup-$id:/vol:rw" -- "$SHEET_DELIVER" \
@@ -318,6 +325,8 @@ pl_deliver_sheet() {
     2) die 1 sheet_bad "$id" check ;;
     3) die 1 sheet_bad "$id" roster ;;
     4) die 1 roster_failed "$id" ;;
+    5) die 1 ik_deliver_bad "$id" ;;
+    6) die 1 ik_deliver_failed "$id" ;;
     *) die 1 sheet_failed "$id" ;;
   esac
 }
@@ -356,6 +365,7 @@ verb_start() {
   pl_allowlist "$1"
   pl_prepare_ws "$1"
   pl_deliver_sheet "$1"
+  pl_instinct_key_notice "$1"
   pl_compose "$1" up -d || die 1 compose_failed
   pl_settings_report "$1"
   say player_started "$1"
@@ -370,6 +380,7 @@ verb_restart() {
   lock_acquire "$1"
   pl_allowlist "$1"
   pl_deliver_sheet "$1"
+  pl_instinct_key_notice "$1"
   pl_compose "$1" up -d --force-recreate || die 1 compose_failed
   pl_settings_report "$1"
   say player_restarted "$1"

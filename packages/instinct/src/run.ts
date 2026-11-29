@@ -19,6 +19,7 @@ import { learnHabits, submittedFrom } from './fx/habits.ts';
 import { idleFx } from './fx/idle.ts';
 import { readKnownText } from './fx/known.ts';
 import { noveltyFx } from './fx/novelty.ts';
+import { readKeyFile } from './keyfile.ts';
 import { observe } from './observe.ts';
 import { readSheetFile } from './sheetfile.ts';
 import { loadState, PENDING_MAX, saveState } from './state.ts';
@@ -72,7 +73,7 @@ export async function runInstinct(
   env: Env,
   runNo: number,
   now = new Date(),
-  connect: (env: Env) => Promise<WorldLink> = connectWorld,
+  connect: (env: Env, key: string) => Promise<WorldLink> = connectWorld,
   fxs: readonly Fx[] = DEFAULT_FXS,
 ): Promise<InstinctResult> {
   const stateDir = env.GELDAR_INSTINCT_STATE ?? '';
@@ -102,8 +103,11 @@ export async function runInstinct(
     // The sheet lives in GELDAR_INSTINCT_STATE (the supervisor's <state>/instinct); the owner must be this uid.
     const sheet: Sheet | null = readSheetFile(stateDir, process.getuid?.());
     if (sheet === null) return audit(pass('sheet_invalid'), 0);
+    // The key is read once, from the state folder, never from the environment. No key: no world call at all.
+    const key = readKeyFile(stateDir, process.getuid?.());
+    if (key === null) return audit(pass('no_key'), 0);
     try {
-      world = await connect(env);
+      world = await connect(env, key);
     } catch {
       return audit(pass('no_world'), 0);
     }

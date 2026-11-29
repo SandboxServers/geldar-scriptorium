@@ -350,6 +350,10 @@ export class Supervisor {
         await this.deps.sleep(s.delayBase, () => this.shouldStop());
         continue;
       }
+      // The step found no usable key and made no world call; the waking goes on as a plain pass.
+      if (instinct?.kind === 'pass' && instinct.reason === 'no_key') {
+        this.log(`instinct: no key, the step did not run run=${n} reason=no_key`);
+      }
       const facts = instinct?.kind === 'pass-with-facts' ? instinct.facts : [];
       this.status(n, 'running', last, sum);
       const t0 = this.deps.now();

@@ -12,6 +12,8 @@ import type { WorldLink } from './world.ts';
 
 /** The sheet's field names (brief 3.2). A word match, so "good" in a longer word is not a hit. */
 const SHEET_WORDS = /\b(curiosity|common_sense|cleverness|aggression|law|good|op_modes)\b/;
+/** A valid instinct key (32+ printable characters) for the tests; every volume() has it in the instinct folder. */
+const TEST_KEY = 'k'.repeat(40);
 const WORLD_ENV = { GELDAR_MCP_URL: 'http://proxy-player:8080/p/life1' };
 const ACCEPTED = JSON.stringify({ accepted: [{ id: 'a1' }], rejected: [] });
 const REJECTED = JSON.stringify({ accepted: [], rejected: [{ reason: 'no' }] });
@@ -67,6 +69,12 @@ function volume(): { stateDir: string; audit: string } {
   const root = mkdtempSync(join(tmpdir(), 'instinct-run-'));
   const stateDir = join(root, 'instinct');
   mkdirSync(stateDir, { recursive: true });
+  writeFileSync(
+    join(stateDir, 'key'),
+    `${TEST_KEY}
+`,
+    { mode: 0o600 },
+  );
   return { stateDir, audit: join(root, 'instinct.jsonl') };
 }
 

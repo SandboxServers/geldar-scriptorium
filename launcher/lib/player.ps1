@@ -369,17 +369,25 @@ function Initialize-PlayerWorkspace([string]$Id) {
   Die 1 player_ws_failed $Id
 }
 
-# Send-PlayerSheet id: when the player has a stored sheet.json or roster.json, one throwaway kit container
-# with no network checks them and moves them into the supervisor volume's instinct folder (0600, owner
-# 1001). The container sees a read-only copy of the two files only, never the player's folder or workspace.
-# With neither file nothing runs. A refused file stops the start before compose is called (HC-26b).
+# Send-PlayerSheet id: when the player has a stored sheet.json or roster.json, or the host has a stored instinct
+# key, one throwaway kit container with no network checks them and moves them into the supervisor volume's
+# instinct folder (0600, owner 1001). The container sees a read-only copy of those files only, never the player's
+# folder or workspace. With none of them nothing runs. A refused file stops the start before compose is called
+# (HC-26b). The key is checked here too, and is installed only: a host without a key deletes nothing.
 function Send-PlayerSheet([string]$Id) {
   $d = Get-PlayerDir $Id
   $sheet = Join-Path $d 'sheet.json'
   $roster = Join-Path $d 'roster.json'
   $hasSheet = Test-Path -LiteralPath $sheet -PathType Leaf
   $hasRoster = Test-Path -LiteralPath $roster -PathType Leaf
-  if (-not ($hasSheet -or $hasRoster)) { return }
+  $keyFile = Get-InstinctKeyFile
+  $hasKey = $false
+  if (Test-InstinctKeyPresent $keyFile) {
+    $why = Get-InstinctKeyWhy $keyFile
+    if ($why) { Die 1 ik_stored_bad $why $Id }
+    $hasKey = $true
+  }
+  if (-not ($hasSheet -or $hasRoster -or $hasKey)) { return }
   $tmp = Join-Path $d 'deliver'
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   New-PrivateDir (Join-Path $d 'deliver')
@@ -387,6 +395,7 @@ function Send-PlayerSheet([string]$Id) {
   try {
     if ($hasSheet) { [System.IO.File]::Copy($sheet, (Join-Path $tmp 'sheet.json'), $true) }
     if ($hasRoster) { [System.IO.File]::Copy($roster, (Join-Path $tmp 'roster.json'), $true) }
+    if ($hasKey) { [System.IO.File]::Copy($keyFile, (Join-Path $tmp 'key'), $true) }
   } catch {
     $rc = 1
   }
@@ -400,6 +409,8 @@ function Send-PlayerSheet([string]$Id) {
     2 { Die 1 sheet_bad $Id 'check' }
     3 { Die 1 sheet_bad $Id 'roster' }
     4 { Die 1 roster_failed $Id }
+    5 { Die 1 ik_deliver_bad $Id }
+    6 { Die 1 ik_deliver_failed $Id }
     default { Die 1 sheet_failed $Id }
   }
 }
@@ -442,6 +453,7 @@ function Verb-start {
   Write-PlayerAllowlist $id
   Initialize-PlayerWorkspace $id
   Send-PlayerSheet $id
+  Write-InstinctKeyNotice $id
   Invoke-PlayerCompose $id @('up', '-d')
   if ($LASTEXITCODE -ne 0) { Die 1 compose_failed }
   Write-PlayerSettingsReport $id
@@ -458,6 +470,7 @@ function Verb-restart {
   Lock-Acquire $id
   Write-PlayerAllowlist $id
   Send-PlayerSheet $id
+  Write-InstinctKeyNotice $id
   Invoke-PlayerCompose $id @('up', '-d', '--force-recreate')
   if ($LASTEXITCODE -ne 0) { Die 1 compose_failed }
   Write-PlayerSettingsReport $id

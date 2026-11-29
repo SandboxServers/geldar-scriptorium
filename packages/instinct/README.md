@@ -25,24 +25,28 @@ optionally sends one act, saves its store and writes one audit line. Its result 
 `GELDAR_RUN_MODEL`, `GELDAR_INSTINCT_ARM`, `GELDAR_INSTINCT_FAILURE_CAP` (4), `GELDAR_INSTINCT_MAX_PICKS` (3),
 `GELDAR_INSTINCT_THINK_P` (0.25), `GELDAR_INSTINCT_ROLLS` (`on` or `off`). The numbers are first guesses, unmeasured.
 
-`GELDAR_INSTINCT` is the off-by-default switch for the step. The code does not read it yet, and nothing invokes the
-step, so setting it changes nothing.
+`GELDAR_INSTINCT` is the off-by-default switch for the step. The supervisor reads it and starts `geldar-instinct` only
+when it is `on`; the step itself does not read it. The key is never read from the environment.
 
-## Open issue: a wait advances the shared delivered mark
+## The key, `peek` and `no_key`
 
-`observe.ts` reads the world with `wait`. In the world, a `wait` marks the events it returns as delivered in the
-shared world state (`threshold/mcp` `wait.ts`, `rememberDelivered`). So an instinct `wait` can hide events from the
-model's later cursorless `wait`. This package does not prevent it, and it is not fixed here. A world-side card must
-decide how instinct waits are scoped (a non-advancing read).
+A plain `wait` marks the events it returns as delivered in the shared world state and ends the model's open wait. The
+step therefore passes `peek: true` on every `wait` (the bad-cursor retry included), which changes neither. The world
+honours `peek` only on a connection that sends the header `x-geldar-instinct-key: <key>`, so `connectWorld` sends it
+on every connection (`act` calls use the same one) and refuses to connect without a valid key.
 
-**GELDAR_INSTINCT must not be enabled on a life until a world-side non-advancing read exists.** Until then, the
-instinct step can cost the model events it would otherwise have seen.
+The key is read once per run from `<GELDAR_INSTINCT_STATE>/key` (`keyfile.ts`): a regular, non-link file of at most
+256 bytes owned by the step's uid with no group or other mode bit (POSIX), one trailing LF dropped, then at least 32
+characters, each printable ASCII 0x21-0x7e. With no key (missing, unreadable or invalid) the step makes no world call
+and returns the pass reason `no_key`, audited like `no_sheet`. The key text never reaches the audit line, the result,
+`state.json`, stdout, stderr or any thrown message. See `docs/instinct.md` for the launcher side.
 
-An instinct `wait` also ends an open model wait for the same life (`wait_replaced`).
+Honest limits: the step cannot tell whether the world knows the key. If the world's key differs, `peek` is ignored
+there and a wait advances the delivered mark as a plain wait does. An instinct wait with the right key still does not
+change the world's delivered state, but the world's own behaviour is not verified by this package.
 
 ## Known gaps
 
-- The world identifies instinct connections by the `x-geldar-instinct-key` header (GX-06). `world.ts` does not send it
-  yet, so accepted instinct acts are recorded as model acts until HC-19 / HC-L1 wires it.
-- The fake-world fixture and its tests (`connectWorld().call` text joining, `isError`, the 20 s timeout) are split to
-  HC-18b. This package has unit tests for `replyText` only.
+- The fake-world fixture models the world's `peek` and key-header rules from their description (it counts `advanced`),
+  not from the world's code. Nothing here is verified against a live world.
+- The `connectWorld().call` timeout (20 s) is not covered by a test.

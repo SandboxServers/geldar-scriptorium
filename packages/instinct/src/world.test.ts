@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BAD_CURSOR } from './observe.ts';
 import { connectWorld, replyText, worldHeaders } from './world.ts';
 
+const KEY = 'k'.repeat(40);
+
 describe('replyText maps one tool answer', () => {
   it('joins text blocks with a newline and drops an image block', () => {
     const answer = {
@@ -74,18 +76,27 @@ describe('worldHeaders (same rules as mind-loop worldHeaders)', () => {
 
 describe('connectWorld refuses a bad address before any connect', () => {
   it('a non-http address is refused', async () => {
-    await expect(connectWorld({ GELDAR_MCP_URL: 'ftp://127.0.0.1/p/x' })).rejects.toThrow(
+    await expect(connectWorld({ GELDAR_MCP_URL: 'ftp://127.0.0.1/p/x' }, KEY)).rejects.toThrow(
       'world address',
     );
   });
 
   it('credentials in the address are refused', async () => {
     await expect(
-      connectWorld({ GELDAR_MCP_URL: 'http://user:pw@127.0.0.1:8080/p/x' }),
+      connectWorld({ GELDAR_MCP_URL: 'http://user:pw@127.0.0.1:8080/p/x' }, KEY),
     ).rejects.toThrow('world address');
   });
 
   it('a missing address is refused', async () => {
-    await expect(connectWorld({})).rejects.toThrow();
+    await expect(connectWorld({}, KEY)).rejects.toThrow();
+  });
+
+  it('a missing or short key is refused before any connect', async () => {
+    await expect(connectWorld({ GELDAR_MCP_URL: 'http://127.0.0.1:1/p/x' }, '')).rejects.toThrow(
+      'world key',
+    );
+    await expect(
+      connectWorld({ GELDAR_MCP_URL: 'http://127.0.0.1:1/p/x' }, 'short'),
+    ).rejects.toThrow('world key');
   });
 });

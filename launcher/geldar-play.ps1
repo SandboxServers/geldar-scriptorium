@@ -84,6 +84,7 @@ switch -CaseSensitive ($verb) {
   { $_ -in 'chatgpt-login', 'chatgpt-models', 'copilot-login', 'copilot-status' } { }
   'sheet-set' { }
   'setting' { }
+  'instinct-key' { }
   { $_ -in 'start', 'stop', 'restart', 'player-status', 'logs', 'deploy-key', 'release-hold', 'sync', 'pull' } { }
   default { Die 2 usage }
 }
@@ -99,8 +100,8 @@ if ($verb -in 'new', 'setup', 'play', 'run') { $gpArgs = @((@(Read-CliOption $re
 
 $isAuth = $verb.StartsWith('auth-', [StringComparison]::Ordinal)
 if ($verb -cne 'status' -and -not $isAuth -and $gpArgs.Count -lt 1) { Die 2 usage }
-# The auth verbs take no player id: their arguments are checked by the verb itself.
-if (-not $isAuth -and $gpArgs.Count -ge 1 -and -not ($verb -ceq 'setting' -and [string]::Equals([string]$gpArgs[0], '--all', [System.StringComparison]::Ordinal)) -and -not (Test-PlayerId $gpArgs[0])) { Die 2 bad_player_id $gpArgs[0] }
+# The auth verbs and instinct-key take no player id: their arguments are checked by the verb itself.
+if (-not $isAuth -and -not (Test-Same $verb 'instinct-key') -and $gpArgs.Count -ge 1 -and -not ($verb -ceq 'setting' -and [string]::Equals([string]$gpArgs[0], '--all', [System.StringComparison]::Ordinal)) -and -not (Test-PlayerId $gpArgs[0])) { Die 2 bad_player_id $gpArgs[0] }
 if ($verb -ceq 'play' -and $gpArgs.Count -ge 2) {
   foreach ($id in $gpArgs) {
     if (-not (Test-PlayerId $id)) { Die 2 bad_player_id $id }
@@ -116,6 +117,7 @@ if ($verb -ceq 'release-hold') { $verb = 'release_hold' }
 if ($isAuth) { $verb = $verb.Replace('-', '_') }
 if ($verb -in 'chatgpt-login', 'chatgpt-models', 'copilot-login', 'copilot-status') { $verb = $verb.Replace('-', '_') }
 if ($verb -ceq 'sheet-set') { $verb = 'sheet_set' }
+if (Test-Same $verb 'instinct-key') { $verb = 'instinct_key' }
 
 $needs = @(Get-VerbNeeds $verb)
 Need @needs

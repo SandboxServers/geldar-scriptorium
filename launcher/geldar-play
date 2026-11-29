@@ -119,6 +119,7 @@ case $verb in
   chatgpt-login | chatgpt-models | copilot-login | copilot-status) ;;
   sheet-set) ;;
   setting) ;;
+  instinct-key) ;;
   *) die 2 usage ;;
 esac
 
@@ -138,8 +139,8 @@ case $verb in
   status | auth-*) ;;
   *) [ ${#GP_ARGS[@]} -ge 1 ] || die 2 usage ;;
 esac
-# The auth verbs take no player id: their arguments are checked by the verb itself.
-if [ ${#GP_ARGS[@]} -ge 1 ] && [ "${verb#auth-}" = "$verb" ]; then
+# The auth verbs and instinct-key take no player id: their arguments are checked by the verb itself.
+if [ ${#GP_ARGS[@]} -ge 1 ] && [ "${verb#auth-}" = "$verb" ] && [ "$verb" != instinct-key ]; then
   # setting also takes --all, the host-wide form.
   { [ "$verb" = setting ] && [ "${GP_ARGS[0]}" = --all ]; } || valid_player_id "${GP_ARGS[0]}" || die 2 bad_player_id "${GP_ARGS[0]}"
 fi
@@ -164,6 +165,7 @@ case $verb in
   copilot-login) verb=copilot_login ;;
   copilot-status) verb=copilot_status ;;
   sheet-set) verb=sheet_set ;;
+  instinct-key) verb=instinct_key ;;
 esac
 
 # shellcheck disable=SC2046
