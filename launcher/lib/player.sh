@@ -244,7 +244,7 @@ pl_compose() {
     if { [ "$PL_HARNESS" = chatgpt ] || [ "$PL_HARNESS" = copilot ]; } && [ -z "${GELDAR_RUN_MODEL:-}" ]; then export GELDAR_RUN_MODEL="$PL_MODEL"; fi
     if [ "$PL_HARNESS" = local ]; then local_export "$id"; fi
     export GELDAR_DEPLOY_KEY_FILE="$d/deploy-key" GELDAR_WORLD_ALLOWLIST="$d/pub/allowlist-world.txt"
-    export GELDAR_WORLD_PORTS="$d/pub/allowlist-world-ports.txt"
+    export GELDAR_WORLD_PORTS="$d/pub/allowlist-world-ports.txt" GELDAR_HARNESS_ALLOWLIST="$d/pub/allowlist-harness.txt"
     docker_cmd compose -p "geldar-player-$id" -f "$share/compose/player.yml" "$@"
   )
 }

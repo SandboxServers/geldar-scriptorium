@@ -27,6 +27,13 @@ function ConvertTo-MountQuoted([string]$Path) {
 # H-08: the host of mcp_url, alone on one line.
 # N4: it lives in <state>/<id>/pub (0755), the one world-readable path outside export/.
 function Write-Allowlist([string]$Sd, [string]$Url) {
+  # The per-player harness hosts: only copilot gets any (image/proxy/harness-default.txt is the
+  # no-host content). An unknown or blank harness fails closed.
+  switch -CaseSensitive ([string]$script:PL_HARNESS) {
+    'copilot' { $hbody = "api.github.com`napi.enterprise.githubcopilot.com`n" }
+    { $_ -cin @('claude', 'chatgpt', 'local', 'codex') } { $hbody = "# No hosts: the harness allowlist of a player whose harness has no extra host.`n" }
+    default { Die 1 harness_unsupported ([string]$script:PL_NAME) }
+  }
   $h = $Url.Substring($Url.IndexOf('://') + 3)
   $h = $h.Split('/')[0].Split(':')[0]
   $pub = Join-Path (Split-Path -Parent $Sd) 'pub'
@@ -41,7 +48,10 @@ function Write-Allowlist([string]$Sd, [string]$Url) {
   if ($port -eq '') { $port = if ($Url.StartsWith('http://', [StringComparison]::Ordinal)) { '80' } else { '443' } }
   $pf = Join-Path $pub 'allowlist-world-ports.txt'
   [System.IO.File]::WriteAllText($pf, "$port`n", $script:SESSION_UTF8)
+  $hf = Join-Path $pub 'allowlist-harness.txt'
+  [System.IO.File]::WriteAllText($hf, $hbody, $script:SESSION_UTF8)
   if (-not $IsWindows) {
+    [System.IO.File]::SetUnixFileMode($hf, [System.IO.UnixFileMode]0x1A4)
     [System.IO.File]::SetUnixFileMode($pub, [System.IO.UnixFileMode]0x1ED)
     [System.IO.File]::SetUnixFileMode($f, [System.IO.UnixFileMode]0x1A4)
     [System.IO.File]::SetUnixFileMode($pf, [System.IO.UnixFileMode]0x1A4)
@@ -230,6 +240,7 @@ function Start-PlayerSession([string]$Id, [string]$Mode, [string]$N = '') {
   $ov = "$sdf/override.yml"
   $wl = (Split-Path -Parent $sdf) + '/pub/allowlist-world.txt'
   $wp = (Split-Path -Parent $sdf) + '/pub/allowlist-world-ports.txt'
+  $hl = (Split-Path -Parent $sdf) + '/pub/allowlist-harness.txt'
   $files = @('-f', "$share/compose/session.yml", '-f', $ov)
   $extra = Get-GatedEnv 'GELDAR_EXTRA_COMPOSE'
   if ($extra) {
@@ -244,7 +255,7 @@ function Start-PlayerSession([string]$Id, [string]$Mode, [string]$N = '') {
   $set = @{
     GELDAR_UID = '1000'; GELDAR_GID = '1000'; GELDAR_WORKSPACE = "geldar-ws-$Id"
     GELDAR_CLI_HOME = "geldar-cli-$Id-claude"; KIT_IMAGE = $script:PL_KIT_IMAGE
-    GELDAR_WORLD_ALLOWLIST = $wl; GELDAR_WORLD_PORTS = $wp; GELDAR_MODE = $cmode
+    GELDAR_WORLD_ALLOWLIST = $wl; GELDAR_WORLD_PORTS = $wp; GELDAR_HARNESS_ALLOWLIST = $hl; GELDAR_MODE = $cmode
   }
   $tf = Join-Path $d 'token'
   $runSet = $set.Clone()
