@@ -1,0 +1,11 @@
+setting_bad_name	%s is not a setting the launcher manages. Allowed: GELDAR_INSTINCT, GELDAR_INSTINCT_ROLLS, GELDAR_INSTINCT_SANITY, GELDAR_INSTINCT_FAILURE_CAP, GELDAR_INSTINCT_MAX_PICKS, GELDAR_INSTINCT_THINK_P, GELDAR_INSTINCT_TIMEOUT, GELDAR_INSTINCT_ARM. Nothing was changed.
+setting_bad_value	The value for %s was refused: it must be %s. Nothing was changed.
+setting_set	%s is set to %s for %s. It takes effect at the next start or restart.
+setting_unset	%s is no longer set for %s.
+setting_unset_none	%s was not set for %s. Nothing was changed.
+setting_none	No settings are stored for %s.
+setting_corrupt	The settings file %s was refused (line %s: %s). Fix or remove that line, then retry. Nothing was started or changed.
+setting_failed	The settings for %s could not be written. Nothing was changed.
+setting_active	Settings from files for %s: %s
+setting_instinct_on	The instinct step is on for %s (GELDAR_INSTINCT=on from a settings file). Remove it with: geldar-play setting %s --unset GELDAR_INSTINCT
+setting_corrupt_file	The settings file %s was refused (%s). Fix or delete that file, then retry. Nothing was started or changed.

@@ -561,6 +561,61 @@ What it means. The stored roster could not be put in place before the start, so 
 Why it is safe. Compose was never called, so nothing started or changed on the player.
 What to do. Check that Docker is running, then run the command again. The roster file is a plain JSON file of at most 16 KiB.
 
+### setting_bad_name
+What it means. The name is not one of the eight instinct settings the launcher manages (GELDAR_INSTINCT and its ROLLS, SANITY, FAILURE_CAP, MAX_PICKS, THINK_P, TIMEOUT and ARM variants).
+Why it is safe. The name is checked before anything is written, so nothing changed.
+What to do. Use one of the listed names, in capitals.
+
+### setting_bad_value
+What it means. The value breaks the rule for that setting, which the message states (on or off, a whole number in a range, a probability, or an arm name). Shell characters, quotes and line breaks are never accepted.
+Why it is safe. The value is checked before anything is written, and it is never run or expanded.
+What to do. Give a value that follows the stated rule.
+
+### setting_set
+What it means. The setting is stored in the settings file of that player (or of all players with --all), owner-only.
+Why it is safe. A file in the private state folder; a start reads it as data. Nothing was started or changed in a running player.
+What to do. Run restart for a running player so it takes effect. Remove it with setting --unset.
+
+### setting_unset
+What it means. The setting was removed from that settings file.
+Why it is safe. Only the stored line changed. A running player keeps its values until restart.
+What to do. Nothing is needed. Run restart for a running player to apply it.
+
+### setting_unset_none
+What it means. That setting was not stored in the file, so there was nothing to remove.
+Why it is safe. Nothing was changed.
+What to do. Run setting <id> --list to see what is stored.
+
+### setting_none
+What it means. No settings are stored for that player (or for all players with --all).
+Why it is safe. Nothing was changed.
+What to do. Nothing is needed. Use setting to store one.
+
+### setting_corrupt
+What it means. A settings file holds a line the launcher refuses: it is not NAME=value, the name is not allowed, or the value breaks its rule. The message names the file and the line.
+Why it is safe. The file is read as data and checked before anything starts, so nothing was started or changed. A line is never skipped silently.
+What to do. Open the named file, fix or delete that line (or delete the whole file), then run the command again. The setting command itself cannot repair it, because it reads the file first. A name that appears twice in one file is also refused.
+
+### setting_corrupt_file
+What it means. A settings file is not a plain file the launcher will read: it is a link, a folder, a FIFO, socket or device, has more than one hard link, belongs to another user, or holds a NUL byte. The message says which. The hard-link, owner and file-type checks run on Linux and macOS, not on Windows. A file that starts with a byte-order mark is reported as setting_corrupt at line 1, unknown name.
+Why it is safe. The file is checked before it is read, so nothing was started or changed.
+What to do. Delete the named file and set the values again with the setting command.
+
+### setting_failed
+What it means. The settings file could not be written.
+Why it is safe. The old file is replaced only when the new one is complete, so nothing was changed.
+What to do. Check that the state folder exists and has room, then run the command again.
+
+### setting_active
+What it means. Start or restart used these settings from the settings files (host means the file for all players, player means the player's own file). They win over the same names in your shell.
+Why it is safe. It is information only. The values are not secrets.
+What to do. Nothing is needed. Change them with setting.
+
+### setting_instinct_on
+What it means. A settings file turns the instinct step on for this player, so the supervisor runs it before each waking.
+Why it is safe. It is information only. The step is off unless a file or the shell turns it on.
+What to do. To turn it off, run setting <id> --unset GELDAR_INSTINCT (or set it to off) and restart.
+
 ### dev_world_bad
 What it means. GELDAR_DEV_MCP_URL is set, but it is not exactly `http://host.docker.internal:PORT/p/ID` with PORT from 1024 to 65535 and no leading zero.
 Why it is safe. The launcher refused before any lock, state or Docker call, so nothing ran.

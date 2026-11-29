@@ -34,6 +34,7 @@ verb_needs() {
     start | stop | restart | player_status | logs | deploy_key | release_hold | sync) printf '%s' 'docker git perl' ;;
     chatgpt_login | chatgpt_models | copilot_login | copilot_status) printf '%s' 'docker git' ;;
     sheet_set) printf '%s' 'git perl' ;;
+    setting) printf '%s' 'git perl' ;;
   esac
 }
 
@@ -117,6 +118,7 @@ case $verb in
   auth-set | auth-status | auth-clear) ;;
   chatgpt-login | chatgpt-models | copilot-login | copilot-status) ;;
   sheet-set) ;;
+  setting) ;;
   *) die 2 usage ;;
 esac
 
@@ -138,7 +140,8 @@ case $verb in
 esac
 # The auth verbs take no player id: their arguments are checked by the verb itself.
 if [ ${#GP_ARGS[@]} -ge 1 ] && [ "${verb#auth-}" = "$verb" ]; then
-  valid_player_id "${GP_ARGS[0]}" || die 2 bad_player_id "${GP_ARGS[0]}"
+  # setting also takes --all, the host-wide form.
+  { [ "$verb" = setting ] && [ "${GP_ARGS[0]}" = --all ]; } || valid_player_id "${GP_ARGS[0]}" || die 2 bad_player_id "${GP_ARGS[0]}"
 fi
 if [ "$verb" = "play" ] && [ ${#GP_ARGS[@]} -ge 2 ]; then
   for id in "${GP_ARGS[@]}"; do

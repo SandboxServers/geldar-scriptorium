@@ -32,6 +32,31 @@ The sanity switch (`GELDAR_INSTINCT_SANITY`) is also off unless set to `on`.
 
 The supervisor validates each value and refuses to start on an unknown value.
 
+## Setting the switch durably
+
+A shell variable is lost with the shell. The launcher can keep the settings for you in a private file that `start` and
+`restart` read as data, never as a script:
+
+```
+geldar-play setting <id> GELDAR_INSTINCT on        # one player
+geldar-play setting --all GELDAR_INSTINCT_TIMEOUT 90   # every player on this host
+geldar-play setting <id> --list
+geldar-play setting <id> --unset GELDAR_INSTINCT
+```
+
+Only the eight `GELDAR_INSTINCT*` names above are accepted, and each value is checked with the same rules as the
+supervisor; a bad name or value is refused and nothing is written. The player's file is `<state>/<id>/settings.env`,
+the host-wide file is `<state>/settings.env`; both are outside `pub/`, and the launcher sets mode 0600 when it writes them.
+
+Precedence at `start` and `restart`: the player's file, then the host-wide file, then the shell's environment. A name
+in a file wins over the same name in the shell, so a stray shell variable cannot override it and a restart from a shell
+without the variable keeps it. A name in neither file keeps the shell's value, as before. A corrupt line stops the
+start with the file and line named. A name repeated in one file also counts as corrupt. `setting --all` takes no lock: do not run two at once.
+
+A running player only picks a change up at the next `restart`. `start` and `restart` print the settings that came from
+files, and a notice when `GELDAR_INSTINCT` is on. Nothing here turns the step on by itself: with no file and no shell
+variable it stays off.
+
 ## What reaches the model
 
 The model never sees the sheet. The step's facts are short phrases built from fixed wording and a few counts. They never
