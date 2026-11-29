@@ -123,21 +123,23 @@ describe('package-launcher', () => {
     expect(got.some((p) => p.endsWith('README.md'))).toBe(false);
   });
 
-  it('every file a packaged compose file mounts by a relative path is in the archive', {
+  it('every compose file is packaged, and every ../ path it names is in the archive', {
     timeout: T,
   }, () => {
     const got = new Set(listing(built));
-    // A packaged compose file sits at share/compose/<name>; a source of ../<dir>/<file> (plain, or the
-    // default of ${VAR:-...}) is then share/<dir>/<file>.
-    const packaged = [...got].filter((p) => /\/share\/compose\/[^/]+\.yml$/.test(p));
-    expect(packaged.length).toBeGreaterThan(0);
+    // A packaged compose file sits at share/compose/<name>, so a source of ../<path> (plain, or the default
+    // of ${VAR:-...}) is share/<path>. Test-only compose files (*.test.yml) are not shipped.
+    const sources = readdirSync(join(ROOT, 'image', 'compose')).filter(
+      (f) => f.endsWith('.yml') && !f.endsWith('.test.yml'),
+    );
+    expect(sources).toContain('player.yml');
     let checked = 0;
-    for (const entry of packaged) {
-      const name = entry.slice(entry.lastIndexOf('/') + 1);
+    for (const name of sources) {
+      expect(got.has(`${PREFIX}/share/compose/${name}`), `${name} is packaged`).toBe(true);
       const text = readFileSync(join(ROOT, 'image', 'compose', name), 'utf8');
-      for (const m of text.matchAll(/\.\.\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)/g)) {
+      for (const m of text.matchAll(/\.\.\/([^\s:'"}]+)/g)) {
         checked++;
-        expect(got.has(`${PREFIX}/share/${m[1]}`), `${name} mounts ../${m[1]}`).toBe(true);
+        expect(got.has(`${PREFIX}/share/${m[1]}`), `${name} names ../${m[1]}`).toBe(true);
       }
     }
     expect(checked).toBeGreaterThan(0);
