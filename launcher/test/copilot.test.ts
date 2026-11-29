@@ -159,5 +159,8 @@ describe.each(forGroup('new'))('GitHub Copilot launch ($name)', (l) => {
     expect(ce?.GELDAR_HARNESS).toBe('copilot');
     expect(ce?.GELDAR_RUN_MODEL).toBe('account-model');
     expect(ce?.CLAUDE_CODE_OAUTH_TOKEN ?? '').toBe('');
+    // The start path writes the per-player harness allowlist and hands its path to compose.
+    const hl = (ce?.GELDAR_HARNESS_ALLOWLIST ?? '').replace(/\\/g, '/');
+    expect(hl).toMatch(/\/pub\/allowlist-harness\.txt$/);
   });
 });

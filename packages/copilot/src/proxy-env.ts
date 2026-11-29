@@ -14,3 +14,12 @@ export function proxyEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   }
   return out;
 }
+
+/** The whole environment of the Copilot runtime subprocess: a PATH, a private HOME and the proxy settings, nothing else. */
+export function runtimeEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  return {
+    PATH: env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
+    HOME: '/tmp',
+    ...proxyEnv(env),
+  };
+}

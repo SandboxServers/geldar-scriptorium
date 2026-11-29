@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { CopilotClient } from '@github/copilot-sdk';
 import { CopilotError, CREDENTIAL_DIR, readConfig, readSecrets } from './config.ts';
 import { readBounded } from './files.ts';
-import { proxyEnv } from './proxy-env.ts';
+import { runtimeEnv } from './proxy-env.ts';
 import { runWaking } from './run.ts';
 import { sessionConfig } from './session.ts';
 
@@ -35,11 +35,7 @@ async function main(): Promise<void> {
     ...(secrets.gitHubToken === undefined
       ? { useLoggedInUser: false }
       : { gitHubToken: secrets.gitHubToken, useLoggedInUser: false }),
-    env: {
-      PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
-      HOME: '/tmp',
-      ...proxyEnv(process.env),
-    },
+    env: runtimeEnv(process.env),
   });
   try {
     const session = await client.createSession(
