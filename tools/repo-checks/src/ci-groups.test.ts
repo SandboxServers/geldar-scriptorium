@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -13,6 +13,7 @@ import {
   isTestFile,
   listTestFiles,
 } from './ci-groups.ts';
+import { loadWeights, modelSeconds } from './ci-weights.ts';
 
 const ci = parse(
   readFileSync(
@@ -58,8 +59,63 @@ describe('ci test groups', () => {
     expect(groupOf('launcher/test/hostile/h11-gate.test.ts')).toBe('hostile-a');
     expect(groupOf('launcher/test/hostile/devworld.pwsh.test.ts')).toBe('hostile-b');
     expect(groupOf('launcher/test/upgrade.pwsh.test.ts')).toBe('launcher-a');
-    expect(groupOf('launcher/test/pre.test.ts')).toBe('launcher-b');
-    expect(groupOf('launcher/test/bundle.test.ts')).toBe('launcher-c');
+    expect(groupOf('launcher/test/finish.test.ts')).toBe('launcher-b');
+    expect(groupOf('launcher/test/settings.test.ts')).toBe('launcher-c');
+    expect(groupOf('launcher/test/core-timing.test.ts')).toBe('launcher-c');
+  });
+
+  describe('launcher shards', () => {
+    const launcher = GROUPS.filter((g) => g.family === 'launcher').map((g) => g.name);
+    const onDisk = listTestFiles().filter(
+      (f) => f.startsWith('launcher/test/') && !f.startsWith('launcher/test/hostile/'),
+    );
+    const weights = loadWeights().files;
+
+    it('own every launcher test file on disk exactly once', () => {
+      const groups = assign(onDisk);
+      const owned = launcher.flatMap((name) => groups.get(name) ?? []);
+      expect(onDisk.length).toBeGreaterThan(30);
+      expect(owned.sort()).toEqual(onDisk);
+      expect(new Set(owned).size).toBe(owned.length);
+    });
+
+    it('claim only launcher files that exist, so a rename cannot leave a dead claim', () => {
+      for (const name of launcher.filter((n) => n !== 'launcher-c')) {
+        const claims = GROUPS.find((g) => g.name === name)?.claims ?? [];
+        for (const claim of claims) expect(onDisk, `${name} claims ${claim}`).toContain(claim);
+      }
+    });
+
+    it('have a weight for every file, so a new file means regenerating the weights', () => {
+      const missing = onDisk.filter((f) => !(f in weights));
+      expect(
+        missing,
+        'launcher test files without a weight in ci-group-weights.json: regenerate it (docs/ci.md, "Shard weights")',
+      ).toEqual([]);
+      const gone = Object.keys(weights).filter((f) => !onDisk.includes(f));
+      expect(gone, 'ci-group-weights.json names files that no longer exist: regenerate it').toEqual(
+        [],
+      );
+    });
+
+    it('stay within 30% of each other by modelled time (else regenerate the weights and repack)', () => {
+      const groups = assign(onDisk);
+      const modelled = launcher.map((name) => ({
+        name,
+        seconds: modelSeconds(
+          (groups.get(name) ?? []).map((f) => ({
+            seconds: weights[f] ?? 0,
+            size: statSync(f).size,
+          })),
+        ),
+      }));
+      const max = Math.max(...modelled.map((m) => m.seconds));
+      const min = Math.min(...modelled.map((m) => m.seconds));
+      expect(
+        max,
+        `modelled launcher shard seconds drifted apart (${modelled.map((m) => `${m.name} ${m.seconds.toFixed(0)}`).join(', ')}): regenerate ci-group-weights.json from a recent run and repack the shards in ci-groups.ts (docs/ci.md, "Shard weights")`,
+      ).toBeLessThanOrEqual(min * 1.3);
+    });
   });
 
   it('give every group a family that ci.yml runs as a job', () => {

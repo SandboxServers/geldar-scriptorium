@@ -21,11 +21,17 @@ export interface Group {
 }
 
 const LAUNCHER = 'launcher/test/';
+const launcherFile = (name: string): string => `${LAUNCHER}${name}.test.ts`;
 
-// Order matters: the first group that claims a path wins. Shards are balanced on the file
-// timings of the last green run (seconds, summed per shard): hostile-a 525, hostile-b 524;
-// launcher-a 764, launcher-b 777, launcher-c about 790 (its heavy files are from the older
-// Wave 5 timings). Files with no timing are in the -c catch-all shards.
+// Order matters: the first group that claims a path wins. The launcher shards are packed by the
+// measured per-file seconds in ci-group-weights.json (its generatedFrom names the runs), scored by
+// the model in ci-weights.ts (vitest starts the largest files first on 3 workers) so that the
+// modelled test-step time of the three shards is as even as possible; docs/ci.md, "Shard weights",
+// has the model and how to regenerate. A drift test in ci-groups.test.ts fails when the modelled
+// shards drift apart. The hostile shards were balanced by hand on earlier timings and are
+// unchanged. launcher-c is the catch-all: a new file lands there, so keep it the lightest.
+// core-timing stays in launcher-c on purpose: it asserts timings, so it must not share a shard
+// with the heaviest load.
 export const GROUPS: Group[] = [
   { name: 'e2e', family: 'e2e', claims: ['tests/e2e/'] },
   {
@@ -51,22 +57,25 @@ export const GROUPS: Group[] = [
   {
     name: 'launcher-a',
     family: 'launcher',
-    claims: [
-      `${LAUNCHER}upgrade.pwsh.test.ts`,
-      `${LAUNCHER}session.test.ts`,
-      `${LAUNCHER}new.test.ts`,
-    ],
+    claims: ['upgrade.pwsh', 'upgrade.bash', 'session', 'new'].map(launcherFile),
   },
   {
     name: 'launcher-b',
     family: 'launcher',
     claims: [
-      `${LAUNCHER}pre.test.ts`,
-      `${LAUNCHER}upgrade.bash.test.ts`,
-      `${LAUNCHER}core.test.ts`,
-      `${LAUNCHER}setup.test.ts`,
-      `${LAUNCHER}multi.test.ts`,
-    ],
+      'bundle',
+      'finish',
+      'commands',
+      'new-adopt',
+      'setup',
+      'auth.pwsh',
+      'session-auth',
+      'local',
+      'new-adopt-kit',
+      'player-sync',
+      'multi',
+      'run.bash',
+    ].map(launcherFile),
   },
   { name: 'launcher-c', family: 'launcher', claims: [LAUNCHER] },
   {
