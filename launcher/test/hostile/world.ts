@@ -216,7 +216,11 @@ export const modeOf = (path: string): number => statSync(path).mode & 0o777;
 
 // N4: the state under <state>/<id> is private; pub/ and export/ are readable by the container.
 // The only files the launcher puts in pub/: the Squid allowlist and the world port file (SC-76).
-const PUB_FILES = new Set(['pub/allowlist-world.txt', 'pub/allowlist-world-ports.txt']);
+const PUB_FILES = new Set([
+  'pub/allowlist-world.txt',
+  'pub/allowlist-world-ports.txt',
+  'pub/allowlist-harness.txt',
+]);
 
 export function assertStatePerms(stateDir: string, id: string): 'ok' | 'skipped' {
   if (win) return 'skipped';

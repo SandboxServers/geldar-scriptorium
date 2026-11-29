@@ -47,6 +47,7 @@ describe.skipIf(!bash || !posix)('N4 state permissions (bash; skipped on win32)'
         rel === 'pub' ||
         rel === 'pub/allowlist-world.txt' ||
         rel === 'pub/allowlist-world-ports.txt' ||
+        rel === 'pub/allowlist-harness.txt' ||
         rel.startsWith('session/export')
       )
         continue;
