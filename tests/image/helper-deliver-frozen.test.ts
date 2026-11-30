@@ -285,7 +285,9 @@ describe.skipIf(!READY || !bash)(
       const a = deliverAsync(w, slowDocker(w, hookVolume('swap')));
       const r = await a.done;
       expect(r.status).not.toBe(0);
-      expect(r.stderr).toMatch(/instinct folder .* is a link or not a folder/);
+      expect(r.stderr).toMatch(
+        /instinct folder .* is a link, is not a folder, or was swapped while it was delivered to/,
+      );
       // Nothing was written into the folder that was swapped away, nor into the one put in its place.
       const found = run([
         'run',
@@ -365,7 +367,8 @@ describe.skipIf(!READY || !bash)(
 `,
       );
       const text = readFileSync(join(repoRoot, 'launcher', 'lib', 'sheet.sh'), 'utf8');
-      const script = /SHEET_DELIVER='(.*)'s*$/m.exec(text)?.[1] ?? '';
+      const script = /SHEET_DELIVER='(.*)'\s*$/m.exec(text)?.[1] ?? '';
+      expect(script).not.toBe('');
       const prep = run([
         'run',
         '--rm',

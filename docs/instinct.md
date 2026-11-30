@@ -143,7 +143,7 @@ text. The step only appends to the file.
 works. The helper holds `<state>/instinct` root-only (0700) while it copies, then gives it back to uid 1001 when it exits.
 That is normally a second or less. It is **not** bounded when the helper dies without exiting: the launcher kills a
 helper after 120 seconds with SIGKILL (`docker kill`), and an out-of-memory kill is the same. No trap can run then, the
-launcher refuses the start (`deliver_timeout` or `sheet_failed`) and never reaches `compose up`, so the OLD supervisor
+launcher refuses the start (`deliver_timeout` after the 120 s timeout; an out-of-memory kill or `docker kill` shows as `sheet_failed`) and never reaches `compose up`, so the OLD supervisor
 keeps running against a root-only folder **until the next `start` or `restart` whose helper completes** (that run
 restores the folder when it exits). Nothing repairs it in between.
 

@@ -341,7 +341,9 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
         plant(w, `${BASE} ${script}`);
         const r = deliver(l, w);
         expect(r.status).toBe(1);
-        expect(r.stderr).toMatch(/instinct folder .* is a link or not a folder/);
+        expect(r.stderr).toMatch(
+          /instinct folder .* is a link, is not a folder, or was swapped while it was delivered to/,
+        );
         expect(r.stderr).not.toContain(KEY);
         expect(victim(w).filter((x) => x.startsWith('other:'))).toEqual([]);
         expect(victim(w)[0]).toBe('VICTIM');

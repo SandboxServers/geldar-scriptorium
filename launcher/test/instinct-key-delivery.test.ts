@@ -289,7 +289,9 @@ for (const l of launchers) {
       for (const verb of ['start', 'restart']) {
         const r = w.go(verb, ID);
         expect(r.status, r.stderr).toBe(1);
-        expect(r.stderr).toMatch(/instinct folder .* is a link or not a folder/);
+        expect(r.stderr).toMatch(
+          /instinct folder .* is a link, is not a folder, or was swapped while it was delivered to/,
+        );
         clean(r);
       }
       expect(w.upCalls()).toEqual([]);

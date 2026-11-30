@@ -24,7 +24,7 @@ is a link or not a folder (exit 7, `deliver_unsafe`), enters the folder, checks 
 it is still the same folder; a trap gives it back (1001:1001 0700) when the script exits, and TERM, HUP and INT exit 1.
 While frozen the supervisor cannot read or write `<state>/instinct`. That is a second or less, unless the helper is
 killed with SIGKILL (the 120 s helper timeout, `docker kill`, out of memory): then the folder stays root-only until the
-next `start` or `restart` whose helper completes, and the launcher says so (`deliver_timeout`). A chatgpt or local
+next `start` or `restart` whose helper completes, and the launcher refuses the start (`deliver_timeout` after the timeout, `sheet_failed` for an out-of-memory kill or `docker kill`). A chatgpt or local
 player with `GELDAR_INSTINCT_SANITY` on, left in that state, stops its supervisor run at every waking (an unguarded
 `rmSync` in `sanity.ts`, to be fixed in a later kit): run `start` or `restart` again at once. See docs/instinct.md,
 "The delivery window".
