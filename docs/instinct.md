@@ -136,3 +136,31 @@ text. The step only appends to the file.
   The files are mode 0600, and the key never leaves them, but it is not encrypted.
 - Nothing here is verified against a live world. The tests use a fake world on loopback that answers the two tools
   the step calls.
+
+## The delivery window
+
+`start` and `restart` run the delivery helper before `compose up`, so the old supervisor can still be running while it
+works. The helper holds `<state>/instinct` root-only (0700) while it copies, then gives it back to uid 1001 when it exits.
+That is normally a second or less. It is **not** bounded when the helper dies without exiting: the launcher kills a
+helper after 120 seconds with SIGKILL (`docker kill`), and an out-of-memory kill is the same. No trap can run then, the
+launcher refuses the start (`deliver_timeout` after the 120 s timeout; an out-of-memory kill or `docker kill` shows as `sheet_failed`) and never reaches `compose up`, so the OLD supervisor
+keeps running against a root-only folder **until the next `start` or `restart` whose helper completes** (that run
+restores the folder when it exits). Nothing repairs it in between.
+
+What a supervisor does against a root-only `<state>/instinct` at a waking:
+
+- **The instinct step.** `packages/supervisor/src/instinct.ts` lines 116 to 117 clear `last.json` with
+  `rmSync(..., { force: true })`. `force` ignores only a missing file, so a permission error is thrown. The `catch` at
+  lines 135 to 137 records the logged reason `exit`, line 92 appends the error line to `instinct.jsonl` (best effort; the
+  catch around it is line 95; the file is one folder up and still writable), and line 98 returns a pass whose result
+  reason is `error`. The waking runs the model as a plain pass. A child that did start would return the pass reason
+  `no_sheet` (`packages/instinct/src/run.ts` line 102). The 0.2.1 supervisor has the same code. No supervisor exit.
+- **The sanity call, which does end the run.** `packages/supervisor/src/sanity.ts` line 70 (line 69 in 0.2.1) calls
+  `rmSync(file, { force: true })` on `sanity.json` outside any `try`; `supervisor.ts` line 666 reaches it from `oneRun`
+  for the chatgpt and local harnesses (line 65 to 66 return early for claude and copilot) whenever the instinct step and
+  `GELDAR_INSTINCT_SANITY` are on and the sheet reads as missing, which a root-only folder causes. `oneRun` has no
+  `catch`, and `supervisor.ts` lines 291 to 295 have only a `try` and `finally`, so the throw ends the supervisor run.
+  With a stuck folder that happens at **every waking** for as long as the folder stays root-only, and again after each
+  restart by the container's restart policy. For claude and copilot players, or with sanity off, there is no such path.
+  The fix is a `try`/`catch` around that `rmSync` in `sanity.ts` in a later kit; until it ships, a chatgpt or local
+  player with sanity on must not be left after a failed delivery: run `start` or `restart` again at once.

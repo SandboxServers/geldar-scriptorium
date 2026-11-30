@@ -369,6 +369,9 @@ function Initialize-PlayerWorkspace([string]$Id) {
   Die 1 player_ws_failed $Id
 }
 
+# The delivery helper runs as root with CHOWN, FOWNER and DAC_OVERRIDE only. DAC_OVERRIDE is needed because a
+# supervisor volume's root is 1001:1002 mode 2750 (image/geldar-player-entrypoint.sh) and the deliver folder is 0700:
+# root without it can neither create /vol/instinct nor search /in (the cause of sheet_failed on every production restart).
 # Send-PlayerSheet id: when the player has a stored sheet.json or roster.json, or the host has a stored instinct
 # key, one throwaway kit container with no network checks them and moves them into the supervisor volume's
 # instinct folder (0600, owner 1001). The container sees a read-only copy of those files only, never the player's
@@ -416,7 +419,7 @@ function Send-PlayerSheet([string]$Id) {
     }
   }
   if ($rc -eq 0) {
-    $r = Invoke-PlayerHelper 'sheet' "geldar-sheet-$Id" @('--network', 'none', '--user', '0:0', '--cap-add', 'CHOWN', '--cap-add', 'FOWNER', '-v', "${tmp}:/in:ro", '-v', "geldar-sup-${Id}:/vol:rw") $script:SHEET_DELIVER
+    $r = Invoke-PlayerHelper 'sheet' "geldar-sheet-$Id" @('--network', 'none', '--user', '0:0', '--cap-add', 'CHOWN', '--cap-add', 'FOWNER', '--cap-add', 'DAC_OVERRIDE', '-v', "${tmp}:/in:ro", '-v', "geldar-sup-${Id}:/vol:rw") $script:SHEET_DELIVER
     $rc = $r.Code
   }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -434,6 +437,8 @@ function Send-PlayerSheet([string]$Id) {
     4 { Die 1 roster_failed $Id }
     5 { Die 1 ik_deliver_bad $Id }
     6 { Die 1 ik_deliver_failed $Id }
+    7 { Die 1 deliver_unsafe $Id }
+    124 { Die 1 deliver_timeout $Id }
     default { Die 1 sheet_failed $Id }
   }
 }

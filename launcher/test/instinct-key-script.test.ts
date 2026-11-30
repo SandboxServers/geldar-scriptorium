@@ -22,7 +22,10 @@ describe('the delivery script checks the key itself', () => {
     // No single quote (it sits inside one) and no backslash: the helper's argument passes through shells and shims.
     expect(sh.includes("'")).toBe(false);
     expect(sh.includes(String.fromCharCode(92))).toBe(false);
-    expect(sh).toContain('/vol/instinct/key');
+    expect(sh).toContain('D=/vol/instinct');
+    expect(sh).toContain('mv -fT');
+    expect(sh).toContain('trap unfreeze EXIT');
+    expect(sh).toContain('mktemp');
   });
 
   // The container's sh is dash: the script runs under bash and, where it exists (Linux CI), under dash too.

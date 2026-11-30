@@ -326,6 +326,11 @@ export function sheetSuite(l: Launcher): void {
         expect(runs).toHaveLength(1);
         const [helper] = runs;
         expect(flagValues(helper ?? [], '--network')).toEqual(['none']);
+        // DAC_OVERRIDE: a supervisor volume's root is 1001:1002 mode 2750 and the staged folder is 0700, so root
+        // without it can neither create /vol/instinct nor read /in (tests/image/helper-deliver.test.ts runs this for real).
+        expect(flagValues(helper ?? [], '--cap-add')).toEqual(['CHOWN', 'FOWNER', 'DAC_OVERRIDE']);
+        expect(flagValues(helper ?? [], '--cap-drop')).toEqual(['ALL']);
+        expect(flagValues(helper ?? [], '--user')).toEqual(['0:0']);
         const mounts = flagValues(helper ?? [], '-v');
         expect(mounts).toHaveLength(2);
         expect(mounts[0]).toMatch(/:\/in:ro$/);
@@ -389,9 +394,15 @@ export function sheetSuite(l: Launcher): void {
         // The helper script gives each staged file owner 1001 and mode 0600 before the move into the volume.
         const [helper] = helperRuns(s);
         const script = helper?.at(-1) ?? '';
-        expect(script).toContain('chown 1001:1001 /vol/instinct/.sheet.tmp');
-        expect(script).toContain('chmod 0600 /vol/instinct/.sheet.tmp');
-        expect(script).toContain('chmod 0600 /vol/instinct/.roster.tmp');
+        // Each file is written through a fresh mktemp name, owned and moded there, then moved over the final name.
+        expect(script).toContain('mktemp ./.new.');
+        expect(script).toContain('chown -h 1001:1001 $t');
+        expect(script).toContain('chmod 0600 $t');
+        expect(script).toContain('mv -fT $t ./sheet.json');
+        expect(script).toContain('mv -fT $t ./roster.json');
+        // The folder is frozen root-only for the writes and given back by a trap on every exit.
+        expect(script).toContain('chown 0:0 . && chmod 0700 .');
+        expect(script).toContain('trap unfreeze EXIT');
         expect(readFileSync(join(s.w.dockerRoot, 'chown-calls.log'), 'utf8')).toContain(
           '1001:1001 ',
         );

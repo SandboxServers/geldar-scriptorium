@@ -553,8 +553,8 @@ What to do. Fix the named problem in the sheet file, which must be a plain UTF-8
 
 ### sheet_failed
 What it means. The stored sheet could not be put in place before the start, so the start was refused. The throwaway helper that copies it into the supervisor volume failed.
-Why it is safe. Compose was never called, so nothing started or changed on the player.
-What to do. Check that Docker is running and the kit image is present, then run the command again. If it repeats, run sheet-set with the sheet file again.
+Why it is safe. Compose was never called, so nothing started or changed on the player. One exception: the delivery helper may have been killed (exit 137 from an out-of-memory kill or `docker kill`, which shows here), and a killed helper can leave the instinct folder in the supervisor volume root-only until the next start or restart repairs it.
+What to do. Check that Docker is running and the kit image is present, then run the command again. If it repeats, run sheet-set with the sheet file again. The helper runs as root with only the CHOWN, FOWNER and DAC_OVERRIDE capabilities; before kit-v0.3.5 it lacked DAC_OVERRIDE, so on a real supervisor volume (owned 1001:1002, mode 2750) it could not create the instinct folder and every delivery failed here. Update the launcher to 0.3.5 or later.
 
 ### roster_failed
 What it means. The stored roster could not be put in place before the start, so the start was refused.
@@ -646,10 +646,20 @@ What it means. The helper container refused the staged instinct key when it chec
 Why it is safe. Nothing was installed and the player was not started.
 What to do. Run instinct-key --status, replace the key with instinct-key set --file if it is not valid, then start again.
 
+### deliver_timeout
+What it means. The delivery helper (the throwaway container that copies the sheet, roster and instinct key into the supervisor volume) did not finish in 120 seconds and was killed, so the start was refused. A killed helper cannot give the volume's instinct folder back: it may be left owned by root with mode 0700 (the folder is held that way while the helper writes).
+Why it is safe. Nothing was started or changed on the player. But a supervisor that is already running keeps running against that folder: it cannot read it, so the instinct step passes to the model with an error reason, and a supervisor on the chatgpt or local harness with GELDAR_INSTINCT_SANITY on stops its run at the next waking (an unguarded call in sanity.ts, to be fixed in a later kit).
+What to do. Run start or restart again as soon as Docker is responsive: the next helper run restores the folder when it exits. If the helper times out again, check that Docker is healthy and the kit image is present.
+
+### deliver_unsafe
+What it means. The delivery helper found that the instinct folder in the supervisor volume is a symbolic link, is not a folder, or was swapped while it was delivered to, and refused to write there (exit 7). Only the supervisor can make such a link or swap.
+Why it is safe. Nothing was written, deleted or started. The helper refuses before it freezes or touches the folder. (When it does write, it holds the folder root-only so the supervisor cannot swap a name, writes through fresh temporary names and renames them over the final names; a trap gives the folder back on every exit. A helper killed with SIGKILL cannot restore it: the next start or restart does.)
+What to do. Ask the owner to look at the volume's instinct folder (it should be a plain folder owned by uid 1001), remove the link, then start again.
+
 ### ik_deliver_failed
 What it means. The helper container could not install the instinct key in the supervisor volume.
 Why it is safe. The key is installed through a temporary file and a rename, so an old key is not half-replaced, and the player was not started.
-What to do. Check that Docker is running and the kit image is present, then start again.
+What to do. Check that Docker is running and the kit image is present, then start again. Launchers before 0.3.5 failed here (as sheet_failed) on every real volume because the helper lacked the DAC_OVERRIDE capability; update the launcher.
 
 ### ik_removed
 What it means. The instinct key was deleted from this host.
