@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bashPath, launchers, repoRoot, run, runLib } from './harness.ts';
 import { a, BAD, KEY } from './instinct-key-support.ts';
@@ -458,7 +458,12 @@ for (const l of launchers) {
     }, () => {
       const w = world();
       writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
-      const env = withBrokenTool(w, 'chmod', 'exit 1');
+      // Only the 0600 install step fails; the freeze and the restore (chmod 0700) go through the real chmod.
+      const env = withBrokenTool(
+        w,
+        'chmod',
+        'case "$*" in *0600*) exit 1 ;; esac; exec /usr/bin/chmod "$@"',
+      );
       const r = run(l, ['restart', ID], { env });
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/could not be delivered/);
@@ -466,6 +471,25 @@ for (const l of launchers) {
       expect(existsSync(marker(w))).toBe(true);
       expect(existsSync(join(w.s.p.stateDir, 'deliver'))).toBe(false);
       clean(r);
+    });
+
+    // Exit 7: the supervisor volume's instinct folder is not a folder (here a plain file; the real-Docker test also
+    // plants links). The helper writes nothing and the launcher says so by name, in both twins.
+    it('helper exit 7 (the instinct folder is not a folder): deliver_unsafe, nothing started', {
+      timeout: T,
+    }, () => {
+      const w = world();
+      writeFileSync(w.stored, `${KEY}\n`, { mode: 0o600 });
+      mkdirSync(dirname(w.volDir()), { recursive: true });
+      writeFileSync(w.volDir(), 'not a folder');
+      for (const verb of ['start', 'restart']) {
+        const r = w.go(verb, ID);
+        expect(r.status, r.stderr).toBe(1);
+        expect(r.stderr).toMatch(/instinct folder .* is a link or not a folder/);
+        clean(r);
+      }
+      expect(w.upCalls()).toEqual([]);
+      expect(readFileSync(w.volDir(), 'utf8')).toBe('not a folder');
     });
 
     it('helper exit 6 when the stale copy cannot be deleted keeps the marker', {

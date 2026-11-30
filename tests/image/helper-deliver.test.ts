@@ -10,44 +10,24 @@
 // The launcher's own code runs: the bash twin sources launcher/lib/*.sh and calls pl_deliver_sheet; the pwsh twin
 // dot-sources launcher/lib/*.ps1 and calls Send-PlayerSheet. Both build the helper's docker flags themselves, so the
 // test cannot drift from them. Docker missing is a skip locally and a failure in CI (dockerReady).
-import { spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { bashPath, launchers, repoRoot } from '../../launcher/test/harness.ts';
+import { buildKit, KIT_IMAGE, run } from './docker.ts';
 import {
-  bashPath,
-  type Launcher,
-  launchers,
-  repoRoot,
-  runBash,
-  runLib,
-} from '../../launcher/test/harness.ts';
-import { buildKit, dockerReady, KIT_IMAGE, run } from './docker.ts';
-
-const READY = dockerReady();
-const stamp = `${process.pid}${Date.now().toString(36)}`;
-let counter = 0;
-const volumes: string[] = [];
-const containers: string[] = [];
-const dirs: string[] = [];
-
-const KEY = 'DELIVER-KEY-SENTINEL-0123456789abcdef-xyz';
-const SHEET = JSON.stringify({
-  version: 1,
-  attributes: { curiosity: 3, common_sense: 3, cleverness: 3, aggression: 3 },
-  alignment: { law: 3, good: 3 },
-  op_modes: { explorer: 3, farmer: 3, miner: 3, builder: 3, crafter: 3, warrior: 3, nitwit: 3 },
-});
-const ROSTER = '{"players":[]}\n';
+  DROP_DAC,
+  deliver,
+  KEY,
+  listing,
+  put,
+  READY,
+  ROSTER,
+  SHEET,
+  volumeText,
+  type World,
+  world,
+} from './helper-deliver-support.ts';
 
 // ---- static parity: both twins ask for the same capabilities (no Docker needed) ------------------------------------
 describe('the delivery helper asks for the same capabilities in both twins', () => {
@@ -66,163 +46,6 @@ describe('the delivery helper asks for the same capabilities in both twins', () 
   });
 });
 
-// ---- real Docker ----------------------------------------------------------------------------------------------------
-/** The helper's own command with `--cap-add DAC_OVERRIDE` dropped: the control that shows the permission model is real. */
-const DROP_DAC = [
-  '#!/bin/sh',
-  'n=$#; i=0',
-  'while [ $i -lt $n ]; do',
-  '  a=$1; shift; i=$((i + 1))',
-  '  if [ "$a" = --cap-add ] && [ "${1:-}" = DAC_OVERRIDE ]; then shift; i=$((i + 1)); continue; fi',
-  '  set -- "$@" "$a"',
-  'done',
-  'exec docker "$@"',
-].join('\n');
-
-interface World {
-  id: string;
-  state: string;
-  volume: string;
-  player: string;
-}
-
-/** A state folder, a player folder and a supervisor volume made exactly as the entrypoint makes it (1001:1002, 2750). */
-function world(tag: string): World {
-  const id = `hd-${stamp}-${counter++}-${tag}`.slice(0, 38).toLowerCase();
-  const state = mkdtempSync(join(tmpdir(), 'geldar-hd-'));
-  dirs.push(state);
-  chmodSync(state, 0o700);
-  const player = join(state, id);
-  mkdirSync(player, { recursive: true, mode: 0o700 });
-  const volume = `geldar-sup-${id}`;
-  volumes.push(volume);
-  // The helper's container name (the launcher names it geldar-sheet-<id>); tracked before any docker call.
-  containers.push(`geldar-sheet-${id}`);
-  expect(run(['volume', 'create', volume]).status).toBe(0);
-  const prep = run([
-    'run',
-    '--rm',
-    '--user',
-    '0:0',
-    '-v',
-    `${volume}:/state/supervisor`,
-    '--entrypoint',
-    'sh',
-    KIT_IMAGE,
-    '-c',
-    'chown 1001:1002 /state/supervisor && chmod 2750 /state/supervisor && stat -c "%a %u:%g" /state/supervisor',
-  ]);
-  expect(prep.status, prep.stderr).toBe(0);
-  expect(prep.stdout.trim()).toBe('2750 1001:1002');
-  return { id, state, volume, player };
-}
-
-/** What the volume holds under /instinct: `name -> "mode uid:gid"`, hidden files included. */
-function listing(w: World): Record<string, string> {
-  const r = run([
-    'run',
-    '--rm',
-    '--user',
-    '0:0',
-    '-v',
-    `${w.volume}:/v:ro`,
-    '--entrypoint',
-    'sh',
-    KIT_IMAGE,
-    '-c',
-    'cd /v && [ -d instinct ] && stat -c "%n %a %u:%g" instinct instinct/.[!.]* instinct/* 2>/dev/null; true',
-  ]);
-  const out: Record<string, string> = {};
-  for (const line of r.stdout.split('\n').filter(Boolean)) {
-    const [name, mode, owner] = line.split(' ');
-    out[name as string] = `${mode} ${owner}`;
-  }
-  return out;
-}
-
-function volumeText(w: World, file: string): string {
-  return run([
-    'run',
-    '--rm',
-    '--user',
-    '0:0',
-    '-v',
-    `${w.volume}:/v:ro`,
-    '--entrypoint',
-    'cat',
-    KIT_IMAGE,
-    `/v/instinct/${file}`,
-  ]).stdout;
-}
-
-/** Runs one delivery with the launcher's own code. `dockerExe` replaces docker (the control strips DAC_OVERRIDE). */
-function deliver(l: Launcher, w: World, dockerExe?: string) {
-  const env: Record<string, string> = {
-    GELDAR_STATE_DIR: l.name === 'bash' ? bashPath(w.state) : w.state,
-    MSYS2_ARG_CONV_EXCL: '*',
-  };
-  if (dockerExe) env.GELDAR_DOCKER = dockerExe;
-  if (l.name === 'bash') {
-    const dir = bashPath(join(repoRoot, 'launcher'));
-    return runBash(
-      `GP_DIR='${dir}'; export GP_DIR; for f in "$GP_DIR"/lib/*.sh; do . "$f"; done; PL_KIT_IMAGE='${KIT_IMAGE}'; pl_deliver_sheet '${w.id}'`,
-      { env, timeoutMs: 240_000 },
-    );
-  }
-  const libs =
-    "foreach ($f in (Get-ChildItem (Join-Path $GP_DIR 'lib') -Filter '*.ps1' | Sort-Object Name)) { . $f.FullName }";
-  return runLib(
-    l,
-    {
-      bash: '',
-      pwsh: `${libs}; Import-Messages; $script:PL_KIT_IMAGE = '${KIT_IMAGE}'; Send-PlayerSheet '${w.id}'`,
-    },
-    { env, timeoutMs: 240_000 },
-  );
-}
-
-const put = (w: World, rel: string, text: string) =>
-  writeFileSync(join(rel === 'instinct-key' ? w.state : w.player, rel), text, { mode: 0o600 });
-
-/** Removes every container and volume this file made (names are tracked before they are created); returns what stays. */
-function removeAll(): string[] {
-  const left: string[] = [];
-  for (const c of containers) run(['rm', '-f', c]);
-  for (const v of volumes) {
-    let gone = false;
-    for (let i = 0; i < 6 && !gone; i++) {
-      // A volume held by a container that just exited can refuse for a moment.
-      gone =
-        run(['volume', 'rm', '-f', v]).status === 0 && run(['volume', 'inspect', v]).status !== 0;
-      if (!gone) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
-    }
-    if (!gone) left.push(`volume ${v}`);
-  }
-  // Anything with this run's stamp that was missed (a name tracked too late, a container left by a killed helper).
-  const vols = run(['volume', 'ls', '-q', '--filter', `name=hd-${stamp}`])
-    .stdout.split(String.fromCharCode(10))
-    .filter(Boolean);
-  const cons = run(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=hd-${stamp}`])
-    .stdout.split(String.fromCharCode(10))
-    .filter(Boolean);
-  for (const c of cons) if (run(['rm', '-f', c]).status !== 0) left.push(`container ${c}`);
-  for (const v of vols) if (run(['volume', 'rm', '-f', v]).status !== 0) left.push(`volume ${v}`);
-  volumes.length = 0;
-  containers.length = 0;
-  return left;
-}
-
-afterEach(() => {
-  const left = removeAll();
-  if (left.length > 0) throw new Error(`docker objects left behind: ${left.join(', ')}`);
-});
-
-afterAll(() => {
-  const left = removeAll();
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-  if (left.length > 0) throw new Error(`docker objects left behind: ${left.join(', ')}`);
-});
-
 describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
   'real Docker: the delivery helper on a production-shaped volume (%s)',
   (_, l) => {
@@ -238,7 +61,7 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
       put(w, 'instinct-key', `${KEY}\n`);
       const r = deliver(l, w);
       expect(r.status, r.stderr).toBe(0);
-      expect(listing(w)).toEqual({ instinct: '2700 1001:1001', 'instinct/key': '600 1001:1001' });
+      expect(listing(w)).toEqual({ instinct: '700 1001:1001', 'instinct/key': '600 1001:1001' });
       expect(volumeText(w, 'key')).toBe(`${KEY}\n`);
       expect(existsSync(join(w.player, 'instinct-key.delivered'))).toBe(true);
       expect(r.stderr + r.stdout).not.toContain(KEY);
@@ -273,7 +96,7 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
       let r = deliver(l, w);
       expect(r.status, r.stderr).toBe(0);
       expect(listing(w)).toEqual({
-        instinct: '2700 1001:1001',
+        instinct: '700 1001:1001',
         'instinct/key': '600 1001:1001',
         'instinct/sheet.json': '600 1001:1001',
         'instinct/roster.json': '600 1001:1001',
@@ -326,6 +149,8 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
       // The sheet check runs first, so neither the new sheet nor the new key was installed.
       expect(volumeText(w, 'sheet.json')).toBe(SHEET);
       expect(volumeText(w, 'key')).toBe(`${KEY}\n`);
+      // A refusal gives the folder back too: the trap runs on every exit.
+      expect(listing(w).instinct).toBe('700 1001:1001');
     });
 
     it('a stored key that fails the check stops the start and leaves the older key in place', {
@@ -446,6 +271,8 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
         const r = deliver(l, w);
         if (refused) expect(r.status).toBe(1);
         const after = victim(w);
+        // The folder is given back to the supervisor after the run (it was frozen root-only while root wrote).
+        if (!refused) expect(listing(w).instinct).toBe('700 1001:1001');
         // The victim: same text, and the link count it had (2 when a hard link was planted).
         expect(after[0]).toBe('VICTIM');
         // The link count may only go down (the helper removes a planted .key.tmp name); it never writes through it.
@@ -478,6 +305,8 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
       expect(after[0]).toBe('VICTIM');
       expect(after[1]).toBe('links=1');
       expect(listing(w)['instinct/key']).toBeUndefined();
+      // The folder was frozen and given back (the old script left it as it was planted).
+      expect(listing(w).instinct).toBe('700 1001:1001');
     });
 
     it('a folder planted at key is refused, and the older files stay', { timeout: 300_000 }, () => {
@@ -493,7 +322,98 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
       const r = deliver(l, w);
       expect(r.status).not.toBe(0);
       expect(listing(w)['instinct/key']).toMatch(/^\d+ 1001:[0-9]+$/);
+      // A failed install still gives the folder back.
+      expect(listing(w).instinct).toBe('700 1001:1001');
       expect(victim(w)[0]).toBe('VICTIM');
+    });
+    // ---- exit 7 (deliver_unsafe): the folder is a link or not a folder ------------------------------------------
+    it.each([
+      ['a symlink to another folder', 'rm -rf /vol/instinct; ln -s /vol/other /vol/instinct'],
+      ['a plain file', 'rm -rf /vol/instinct; echo x > /vol/instinct'],
+      ['a dangling symlink', 'rm -rf /vol/instinct; ln -s /vol/nowhere /vol/instinct'],
+    ])(
+      '/vol/instinct is %s: exit 7, the deliver_unsafe message, nothing written',
+      { timeout: 300_000 },
+      (_, script) => {
+        const w = world('unsafe');
+        put(w, 'instinct-key', `${KEY}\n`);
+        put(w, 'sheet.json', SHEET);
+        plant(w, `${BASE} ${script}`);
+        const r = deliver(l, w);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toMatch(/instinct folder .* is a link or not a folder/);
+        expect(r.stderr).not.toContain(KEY);
+        expect(victim(w).filter((x) => x.startsWith('other:'))).toEqual([]);
+        expect(victim(w)[0]).toBe('VICTIM');
+      },
+    );
+
+    // ---- a link to a folder at the final name is replaced, never followed or refused -----------------------------
+    it('a symlink to a folder at key is replaced by the new key, and the folder is untouched', {
+      timeout: 300_000,
+    }, () => {
+      const w = world('linkdir');
+      put(w, 'instinct-key', `${KEY}\n`);
+      plant(w, `${BASE} ln -s /vol/other /vol/instinct/key`);
+      const r = deliver(l, w);
+      expect(r.status, r.stderr).toBe(0);
+      expect(listing(w)['instinct/key']).toBe('600 1001:1001');
+      expect(volumeText(w, 'key')).toBe(`${KEY}\n`);
+      expect(victim(w).filter((x) => x.startsWith('other:'))).toEqual([]);
+    });
+
+    // ---- leftovers of a killed run: .new.* names (a file and a link) are swept, never followed -------------------
+    it('a .new.* file and a .new.* link left by a killed run are removed, the link target untouched', {
+      timeout: 300_000,
+    }, () => {
+      const w = world('sweep');
+      put(w, 'instinct-key', `${KEY}\n`);
+      plant(
+        w,
+        `${BASE} echo OLDKEY > /vol/instinct/.new.AAAAAAAAAA; ln -s /vol/victim /vol/instinct/.new.BBBBBBBBBB`,
+      );
+      const r = deliver(l, w);
+      expect(r.status, r.stderr).toBe(0);
+      expect(Object.keys(listing(w)).sort()).toEqual(['instinct', 'instinct/key']);
+      expect(victim(w)[0]).toBe('VICTIM');
+    });
+
+    // ---- a folder left root-only by a SIGKILLed helper is given back by the next run -------------------------------
+    it('a root-only folder left by a killed helper is restored by the next delivery', {
+      timeout: 300_000,
+    }, () => {
+      const w = world('leftover');
+      put(w, 'instinct-key', `${KEY}\n`);
+      plant(w, `${BASE} touch /vol/instinct/sheet.json`);
+      const left = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/vol`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        'chown 0:0 /vol/instinct && chmod 0700 /vol/instinct',
+      ]);
+      expect(left.status, left.stderr).toBe(0);
+      expect(listing(w).instinct).toMatch(/^2?700 0:0$/);
+      const r = deliver(l, w);
+      expect(r.status, r.stderr).toBe(0);
+      expect(listing(w).instinct).toBe('700 1001:1001');
+      expect(volumeText(w, 'key')).toBe(`${KEY}\n`);
+    });
+
+    // ---- the folder is given back after a refusal too -------------------------------------------------------------
+    it('a refused sheet (exit 2) leaves the folder 1001:1001 0700', { timeout: 300_000 }, () => {
+      const w = world('refuse2');
+      put(w, 'sheet.json', '{"version":1,"secret_field":9}');
+      plant(w, `${BASE} true`);
+      const r = deliver(l, w);
+      expect(r.status).toBe(1);
+      expect(listing(w).instinct).toBe('700 1001:1001');
     });
   },
 );

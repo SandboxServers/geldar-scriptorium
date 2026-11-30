@@ -24,6 +24,7 @@ describe('the delivery script checks the key itself', () => {
     expect(sh.includes(String.fromCharCode(92))).toBe(false);
     expect(sh).toContain('D=/vol/instinct');
     expect(sh).toContain('mv -fT');
+    expect(sh).toContain('trap unfreeze EXIT');
     expect(sh).toContain('mktemp');
   });
 

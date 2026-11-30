@@ -395,11 +395,14 @@ export function sheetSuite(l: Launcher): void {
         const [helper] = helperRuns(s);
         const script = helper?.at(-1) ?? '';
         // Each file is written through a fresh mktemp name, owned and moded there, then moved over the final name.
-        expect(script).toContain('mktemp $D/.new.');
+        expect(script).toContain('mktemp ./.new.');
         expect(script).toContain('chown -h 1001:1001 $t');
         expect(script).toContain('chmod 0600 $t');
-        expect(script).toContain('mv -fT $t $D/sheet.json');
-        expect(script).toContain('mv -fT $t $D/roster.json');
+        expect(script).toContain('mv -fT $t ./sheet.json');
+        expect(script).toContain('mv -fT $t ./roster.json');
+        // The folder is frozen root-only for the writes and given back by a trap on every exit.
+        expect(script).toContain('chown 0:0 . && chmod 0700 .');
+        expect(script).toContain('trap unfreeze EXIT');
         expect(readFileSync(join(s.w.dockerRoot, 'chown-calls.log'), 'utf8')).toContain(
           '1001:1001 ',
         );

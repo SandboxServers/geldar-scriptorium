@@ -136,3 +136,28 @@ text. The step only appends to the file.
   The files are mode 0600, and the key never leaves them, but it is not encrypted.
 - Nothing here is verified against a live world. The tests use a fake world on loopback that answers the two tools
   the step calls.
+
+## The delivery window
+
+`start` and `restart` run the delivery helper before `compose up`, so the old supervisor can still be running while it
+works. For the second or less that the helper copies files it holds `<state>/instinct` as root-only (0700), so the
+supervisor (uid 1001) cannot read or write it. What the code does in that moment, for a waking that starts then:
+
+- `packages/supervisor/src/instinct.ts` lines 116 to 117 and 135 to 137: `runInstinct` clears `last.json` with
+  `rmSync(..., { force: true })`; `force` only ignores a missing file, so a permission error is thrown, caught by the
+  `catch` at line 135 and becomes the reason `exit`. Line 95 appends an error line to `instinct.jsonl` (one folder up,
+  still writable, and best effort). The waking then runs the model as a plain pass. If the child does start, it cannot
+  see `sheet.json` (the step returns the reason `no_sheet` at once, `packages/instinct/src/run.ts`), and any
+  other failure inside `runInstinct` becomes the reason `error` (its catch); the supervisor also cannot open `last.json`
+  for the child's output, which lands in the same `exit` path above None of this exits the supervisor or fails the cycle.
+- The 0.2.1 supervisor has the same code (lines 116 to 117 and 135).
+- One path is not guarded: `packages/supervisor/src/sanity.ts` line 70 (line 69 in 0.2.1) calls
+  `rmSync(file, { force: true })` on `sanity.json` outside a `try`, and `supervisor.ts` line 666 calls it for the
+  chatgpt and local harnesses only when both the instinct step and `GELDAR_INSTINCT_SANITY` are on and the sheet reads
+  as missing. A waking that reaches that line inside the window throws out of `oneRun`. The window is a second or less
+  and the old supervisor is being replaced by that restart, so this is a narrow exposure, but it exists; wrapping that
+  call in the same `try` as the lines below it would close it (a kit change, not part of this launcher fix).
+
+A helper killed with SIGKILL (the launcher's helper timeout, `docker kill`, an out-of-memory kill) cannot give the folder
+back. Until the next `start` or `restart` the folder stays root-only and the step passes with the reasons above; the next
+delivery restores it before it does anything else.

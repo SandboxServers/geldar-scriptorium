@@ -648,7 +648,7 @@ What to do. Run instinct-key --status, replace the key with instinct-key set --f
 
 ### deliver_unsafe
 What it means. The delivery helper found that the instinct folder in the supervisor volume is a symbolic link or is not a folder, and refused to write there (exit 7). Only the supervisor can make such a link.
-Why it is safe. Nothing was written, deleted or started. The helper never follows a link: it writes each file through a fresh temporary name and moves it into place.
+Why it is safe. Nothing was written, deleted or started. The helper refuses before it freezes or touches the folder. (When it does write, it holds the folder root-only so the supervisor cannot swap a name, writes through fresh temporary names and renames them over the final names; a trap gives the folder back on every exit. A helper killed with SIGKILL cannot restore it: the next start or restart does.)
 What to do. Ask the owner to look at the volume's instinct folder (it should be a plain folder owned by uid 1001), remove the link, then start again.
 
 ### ik_deliver_failed
