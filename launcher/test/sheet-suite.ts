@@ -394,9 +394,12 @@ export function sheetSuite(l: Launcher): void {
         // The helper script gives each staged file owner 1001 and mode 0600 before the move into the volume.
         const [helper] = helperRuns(s);
         const script = helper?.at(-1) ?? '';
-        expect(script).toContain('chown 1001:1001 /vol/instinct/.sheet.tmp');
-        expect(script).toContain('chmod 0600 /vol/instinct/.sheet.tmp');
-        expect(script).toContain('chmod 0600 /vol/instinct/.roster.tmp');
+        // Each file is written through a fresh mktemp name, owned and moded there, then moved over the final name.
+        expect(script).toContain('mktemp $D/.new.');
+        expect(script).toContain('chown -h 1001:1001 $t');
+        expect(script).toContain('chmod 0600 $t');
+        expect(script).toContain('mv -fT $t $D/sheet.json');
+        expect(script).toContain('mv -fT $t $D/roster.json');
         expect(readFileSync(join(s.w.dockerRoot, 'chown-calls.log'), 'utf8')).toContain(
           '1001:1001 ',
         );

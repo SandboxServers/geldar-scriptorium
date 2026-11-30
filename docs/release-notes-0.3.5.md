@@ -13,3 +13,10 @@ The helper now adds DAC_OVERRIDE (still `--network none`, `--cap-drop ALL`, no-n
 folder and the one volume). `tests/image/helper-deliver.test.ts` runs both launchers against real Docker and a volume
 made exactly as production makes it, for key, sheet, roster, all three, key removal and refusals, with a control that
 fails without DAC_OVERRIDE.
+
+## Hardening: the delivery script never follows a planted link
+
+The supervisor owns `/vol/instinct`, so it can pre-create names there. The old script copied to fixed temporary names
+(`.sheet.tmp`, `.roster.tmp`, `.key.tmp`) and, as root, followed a symlink or hard link at those names and
+overwrote and re-owned the target. The script now refuses a `/vol/instinct` that is a link, writes through fresh
+`mktemp` names, and moves them with `mv -fT`. Real-Docker tests plant each case.

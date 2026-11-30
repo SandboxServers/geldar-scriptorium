@@ -646,6 +646,11 @@ What it means. The helper container refused the staged instinct key when it chec
 Why it is safe. Nothing was installed and the player was not started.
 What to do. Run instinct-key --status, replace the key with instinct-key set --file if it is not valid, then start again.
 
+### deliver_unsafe
+What it means. The delivery helper found that the instinct folder in the supervisor volume is a symbolic link or is not a folder, and refused to write there (exit 7). Only the supervisor can make such a link.
+Why it is safe. Nothing was written, deleted or started. The helper never follows a link: it writes each file through a fresh temporary name and moves it into place.
+What to do. Ask the owner to look at the volume's instinct folder (it should be a plain folder owned by uid 1001), remove the link, then start again.
+
 ### ik_deliver_failed
 What it means. The helper container could not install the instinct key in the supervisor volume.
 Why it is safe. The key is installed through a temporary file and a rename, so an old key is not half-replaced, and the player was not started.

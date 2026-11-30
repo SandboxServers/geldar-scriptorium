@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   bashPath,
   type Launcher,
@@ -37,6 +37,7 @@ const READY = dockerReady();
 const stamp = `${process.pid}${Date.now().toString(36)}`;
 let counter = 0;
 const volumes: string[] = [];
+const containers: string[] = [];
 const dirs: string[] = [];
 
 const KEY = 'DELIVER-KEY-SENTINEL-0123456789abcdef-xyz';
@@ -95,6 +96,8 @@ function world(tag: string): World {
   mkdirSync(player, { recursive: true, mode: 0o700 });
   const volume = `geldar-sup-${id}`;
   volumes.push(volume);
+  // The helper's container name (the launcher names it geldar-sheet-<id>); tracked before any docker call.
+  containers.push(`geldar-sheet-${id}`);
   expect(run(['volume', 'create', volume]).status).toBe(0);
   const prep = run([
     'run',
@@ -181,9 +184,43 @@ function deliver(l: Launcher, w: World, dockerExe?: string) {
 const put = (w: World, rel: string, text: string) =>
   writeFileSync(join(rel === 'instinct-key' ? w.state : w.player, rel), text, { mode: 0o600 });
 
+/** Removes every container and volume this file made (names are tracked before they are created); returns what stays. */
+function removeAll(): string[] {
+  const left: string[] = [];
+  for (const c of containers) run(['rm', '-f', c]);
+  for (const v of volumes) {
+    let gone = false;
+    for (let i = 0; i < 6 && !gone; i++) {
+      // A volume held by a container that just exited can refuse for a moment.
+      gone =
+        run(['volume', 'rm', '-f', v]).status === 0 && run(['volume', 'inspect', v]).status !== 0;
+      if (!gone) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+    }
+    if (!gone) left.push(`volume ${v}`);
+  }
+  // Anything with this run's stamp that was missed (a name tracked too late, a container left by a killed helper).
+  const vols = run(['volume', 'ls', '-q', '--filter', `name=hd-${stamp}`])
+    .stdout.split(String.fromCharCode(10))
+    .filter(Boolean);
+  const cons = run(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=hd-${stamp}`])
+    .stdout.split(String.fromCharCode(10))
+    .filter(Boolean);
+  for (const c of cons) if (run(['rm', '-f', c]).status !== 0) left.push(`container ${c}`);
+  for (const v of vols) if (run(['volume', 'rm', '-f', v]).status !== 0) left.push(`volume ${v}`);
+  volumes.length = 0;
+  containers.length = 0;
+  return left;
+}
+
+afterEach(() => {
+  const left = removeAll();
+  if (left.length > 0) throw new Error(`docker objects left behind: ${left.join(', ')}`);
+});
+
 afterAll(() => {
-  for (const v of volumes) run(['volume', 'rm', '-f', v]);
+  const left = removeAll();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  if (left.length > 0) throw new Error(`docker objects left behind: ${left.join(', ')}`);
 });
 
 describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
@@ -319,5 +356,144 @@ describe.skipIf(!READY).each(launchers.map((l) => [l.name, l] as const))(
         expect(listing(w)).toEqual({});
       },
     );
+
+    // ---- the helper must never write through a name the supervisor (uid 1001) planted ---------------------------
+    /** Runs a script in the volume as uid 1001, the owner of /vol/instinct: how a planted name would get there. */
+    function plant(w: World, script: string) {
+      const r = run([
+        'run',
+        '--rm',
+        '--user',
+        '1001:1001',
+        '-v',
+        `${w.volume}:/vol`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        script,
+      ]);
+      expect(r.status, r.stderr).toBe(0);
+    }
+    /** The victim, and every file under the volume that holds the key text, as root. */
+    function victim(w: World) {
+      const r = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/v:ro`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        'cat /v/victim; stat -c "links=%h" /v/victim; grep -rlF DELIVER-KEY-SENTINEL /v | sort; ls -A /v/other 2>/dev/null | sed s/^/other:/; true',
+      ]);
+      return r.stdout.split(String.fromCharCode(10)).filter(Boolean);
+    }
+    const BASE =
+      'echo VICTIM > /vol/victim; chmod 600 /vol/victim; mkdir -p /vol/instinct /vol/other;';
+    const PLANTS: [string, string, string[], boolean][] = [
+      // name, plant script, files that may hold the key text afterwards, delivery must be refused
+      [
+        'a symlink .key.tmp to the victim',
+        'ln -s /vol/victim /vol/instinct/.key.tmp',
+        ['/v/instinct/key'],
+        false,
+      ],
+      [
+        'a hard link .key.tmp to the victim',
+        'ln /vol/victim /vol/instinct/.key.tmp',
+        ['/v/instinct/key'],
+        false,
+      ],
+      ['a symlink at key', 'ln -s /vol/victim /vol/instinct/key', ['/v/instinct/key'], false],
+      [
+        'a symlink at sheet.json',
+        'ln -s /vol/victim /vol/instinct/sheet.json',
+        ['/v/instinct/key'],
+        false,
+      ],
+      [
+        'a symlink .sheet.tmp and .roster.tmp to the victim',
+        'ln -s /vol/victim /vol/instinct/.sheet.tmp; ln -s /vol/victim /vol/instinct/.roster.tmp',
+        ['/v/instinct/key'],
+        false,
+      ],
+      [
+        '/vol/instinct itself a symlink to another folder',
+        'rm -rf /vol/instinct; ln -s /vol/other /vol/instinct',
+        [],
+        true,
+      ],
+    ];
+    it.each(PLANTS)(
+      'planted: %s leaves the victim untouched and the key only in instinct/key',
+      { timeout: 300_000 },
+      (_, script, holders, refused) => {
+        const w = world('plant');
+        put(
+          w,
+          'instinct-key',
+          `${KEY}
+`,
+        );
+        put(w, 'sheet.json', SHEET);
+        put(w, 'roster.json', ROSTER);
+        plant(w, `${BASE} ${script}`);
+        const before = victim(w);
+        const r = deliver(l, w);
+        if (refused) expect(r.status).toBe(1);
+        const after = victim(w);
+        // The victim: same text, and the link count it had (2 when a hard link was planted).
+        expect(after[0]).toBe('VICTIM');
+        // The link count may only go down (the helper removes a planted .key.tmp name); it never writes through it.
+        expect(Number((after[1] ?? '').slice(6))).toBeLessThanOrEqual(
+          Number((before[1] ?? '').slice(6)),
+        );
+        const keyHolders = after.filter((x) => x.startsWith('/v/'));
+        for (const h of keyHolders) expect(holders, `key text in ${h}`).toContain(h);
+        expect(after.filter((x) => x.startsWith('other:'))).toEqual([]);
+        expect(r.stderr + r.stdout).not.toContain(KEY);
+      },
+    );
+
+    it('a symlink planted at key is replaced, not followed, when the host key is removed', {
+      timeout: 300_000,
+    }, () => {
+      const w = world('plantrm');
+      put(
+        w,
+        'instinct-key',
+        `${KEY}
+`,
+      );
+      expect(deliver(l, w).status).toBe(0);
+      plant(w, `${BASE} rm -f /vol/instinct/key; ln -s /vol/victim /vol/instinct/key`);
+      rmSync(join(w.state, 'instinct-key'));
+      const r = deliver(l, w);
+      expect(r.status, r.stderr).toBe(0);
+      const after = victim(w);
+      expect(after[0]).toBe('VICTIM');
+      expect(after[1]).toBe('links=1');
+      expect(listing(w)['instinct/key']).toBeUndefined();
+    });
+
+    it('a folder planted at key is refused, and the older files stay', { timeout: 300_000 }, () => {
+      const w = world('plantdir');
+      put(w, 'sheet.json', SHEET);
+      put(
+        w,
+        'instinct-key',
+        `${KEY}
+`,
+      );
+      plant(w, `${BASE} mkdir /vol/instinct/key`);
+      const r = deliver(l, w);
+      expect(r.status).not.toBe(0);
+      expect(listing(w)['instinct/key']).toMatch(/^\d+ 1001:[0-9]+$/);
+      expect(victim(w)[0]).toBe('VICTIM');
+    });
   },
 );

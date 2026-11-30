@@ -437,6 +437,7 @@ function Send-PlayerSheet([string]$Id) {
     4 { Die 1 roster_failed $Id }
     5 { Die 1 ik_deliver_bad $Id }
     6 { Die 1 ik_deliver_failed $Id }
+    7 { Die 1 deliver_unsafe $Id }
     default { Die 1 sheet_failed $Id }
   }
 }

@@ -344,6 +344,7 @@ pl_deliver_sheet() {
     4) die 1 roster_failed "$id" ;;
     5) die 1 ik_deliver_bad "$id" ;;
     6) die 1 ik_deliver_failed "$id" ;;
+    7) die 1 deliver_unsafe "$id" ;;
     *) die 1 sheet_failed "$id" ;;
   esac
 }
