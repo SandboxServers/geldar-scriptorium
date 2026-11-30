@@ -19,9 +19,13 @@ fails without DAC_OVERRIDE.
 The supervisor owns `/vol/instinct`, so it can pre-create names there and swap names while the root helper writes.
 The old script copied to fixed temporary names (`.sheet.tmp`, `.roster.tmp`, `.key.tmp`) and, as root, followed a
 symlink or hard link at those names and overwrote and re-owned the target. The script now refuses a `/vol/instinct` that
-is a link or not a folder (exit 7, `deliver_unsafe`), enters the folder by inode, checks the staged files, and then
-freezes the folder (root:root 0700) while it writes through fresh `mktemp` names and `mv -fT`; a trap gives it back
-(1001:1001 0700) on every exit. A helper killed with SIGKILL leaves it root-only until the next start or restart.
-The folder is root-only for the length of the copies (about a second), during which the supervisor cannot read or write
-`<state>/instinct`; the effect on a running supervisor is described in docs/instinct.md ("The delivery window").
+is a link or not a folder (exit 7, `deliver_unsafe`), enters the folder, checks the staged files, freezes the folder
+(root:root 0700) while it writes through fresh `mktemp` names and `mv -fT`, and checks once more after the freeze that
+it is still the same folder; a trap gives it back (1001:1001 0700) when the script exits, and TERM, HUP and INT exit 1.
+While frozen the supervisor cannot read or write `<state>/instinct`. That is a second or less, unless the helper is
+killed with SIGKILL (the 120 s helper timeout, `docker kill`, out of memory): then the folder stays root-only until the
+next `start` or `restart` whose helper completes, and the launcher says so (`deliver_timeout`). A chatgpt or local
+player with `GELDAR_INSTINCT_SANITY` on, left in that state, stops its supervisor run at every waking (an unguarded
+`rmSync` in `sanity.ts`, to be fixed in a later kit): run `start` or `restart` again at once. See docs/instinct.md,
+"The delivery window".
 Real-Docker tests plant each case, race the helper with a uid 1001 process and check the folder after every exit.

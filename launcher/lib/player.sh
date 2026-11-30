@@ -345,6 +345,7 @@ pl_deliver_sheet() {
     5) die 1 ik_deliver_bad "$id" ;;
     6) die 1 ik_deliver_failed "$id" ;;
     7) die 1 deliver_unsafe "$id" ;;
+    124) die 1 deliver_timeout "$id" ;;
     *) die 1 sheet_failed "$id" ;;
   esac
 }

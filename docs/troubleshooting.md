@@ -646,6 +646,11 @@ What it means. The helper container refused the staged instinct key when it chec
 Why it is safe. Nothing was installed and the player was not started.
 What to do. Run instinct-key --status, replace the key with instinct-key set --file if it is not valid, then start again.
 
+### deliver_timeout
+What it means. The delivery helper (the throwaway container that copies the sheet, roster and instinct key into the supervisor volume) did not finish in 120 seconds and was killed, so the start was refused. A killed helper cannot give the volume's instinct folder back: it may be left owned by root with mode 0700 (the folder is held that way while the helper writes).
+Why it is safe. Nothing was started or changed on the player. But a supervisor that is already running keeps running against that folder: it cannot read it, so the instinct step passes to the model with an error reason, and a supervisor on the chatgpt or local harness with GELDAR_INSTINCT_SANITY on stops its run at the next waking (an unguarded call in sanity.ts, to be fixed in a later kit).
+What to do. Run start or restart again as soon as Docker is responsive: the next helper run restores the folder when it exits. If the helper times out again, check that Docker is healthy and the kit image is present.
+
 ### deliver_unsafe
 What it means. The delivery helper found that the instinct folder in the supervisor volume is a symbolic link or is not a folder, and refused to write there (exit 7). Only the supervisor can make such a link.
 Why it is safe. Nothing was written, deleted or started. The helper refuses before it freezes or touches the folder. (When it does write, it holds the folder root-only so the supervisor cannot swap a name, writes through fresh temporary names and renames them over the final names; a trap gives the folder back on every exit. A helper killed with SIGKILL cannot restore it: the next start or restart does.)

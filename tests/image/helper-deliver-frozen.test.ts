@@ -28,11 +28,16 @@ import {
 const bash = launchers.find((l) => l.name === 'bash');
 let n = 0;
 
-/** A volume holding /hooks/cp: sleeps 3 s, then runs the real cp. */
-function hookVolume(): string {
+/** A volume with a PATH shim: 'slow' sleeps 3 s before the real cp; 'swap' swaps the folder away right after the freeze. */
+function hookVolume(kind: 'slow' | 'swap' = 'slow'): string {
   const name = `hd-${stamp}-hook-${n++}`;
   volumes.push(name);
   expect(run(['volume', 'create', name]).status).toBe(0);
+  // The shim also records the folder's owner and mode at the moment of each copy (/vol/.cpstat, test-only).
+  const slow =
+    "printf '%s\n' '#!/bin/sh' 'stat -c \"%u:%g %a\" /vol/instinct >> /vol/.cpstat' 'sleep 3' 'exec /bin/cp \"$@\"' > /h/cp && chmod 755 /h/cp";
+  const swap =
+    "printf '%s\n' '#!/bin/sh' '/usr/bin/chown \"$@\"; rc=$?' 'if [ \"$1\" = 0:0 ]; then mv /vol/instinct /vol/instinct-moved && mkdir /vol/instinct; fi' 'exit $rc' > /h/chown && chmod 755 /h/chown";
   const made = run([
     'run',
     '--rm',
@@ -44,7 +49,7 @@ function hookVolume(): string {
     'sh',
     KIT_IMAGE,
     '-c',
-    "printf '%s\\n' '#!/bin/sh' 'sleep 3' 'exec /bin/cp \"$@\"' > /h/cp && chmod 755 /h/cp",
+    kind === 'slow' ? slow : swap,
   ]);
   expect(made.status, made.stderr).toBe(0);
   return name;
@@ -243,7 +248,180 @@ describe.skipIf(!READY || !bash)(
       expect(volumeText(w, 'key')).toBe(`${KEY}\n`);
     });
 
-    it('every exit code gives the folder back: 2 (sheet), 5 (key), 6 (install), 7 stays untouched', {
+    it('TERM during the copy: the helper exits non-zero, leaves no .new.* and gives the folder back', {
+      timeout: 300_000,
+    }, async () => {
+      const w = world('term');
+      put(
+        w,
+        'instinct-key',
+        `${KEY}
+`,
+      );
+      put(w, 'sheet.json', SHEET);
+      const a = deliverAsync(w, slowDocker(w, hookVolume()));
+      await watch(w, a, FROZEN);
+      // Let the first copy start (the shim sleeps 3 s), then ask the helper to stop.
+      await sleep(1000);
+      expect(run(['kill', '--signal', 'TERM', `geldar-sheet-${w.id}`]).status).toBe(0);
+      const r = await a.done;
+      expect(r.status, r.stderr).not.toBe(0);
+      expect(r.stderr).toMatch(/could not be put in place|Nothing was started/);
+      expect(listing(w).instinct).toBe('700 1001:1001');
+      expect(Object.keys(listing(w)).filter((k) => k.includes('.new.'))).toEqual([]);
+    });
+
+    it('the folder is checked again after the freeze: a swap right after it is refused with exit 7', {
+      timeout: 300_000,
+    }, async () => {
+      const w = world('swap');
+      put(
+        w,
+        'instinct-key',
+        `${KEY}
+`,
+      );
+      put(w, 'sheet.json', SHEET);
+      const a = deliverAsync(w, slowDocker(w, hookVolume('swap')));
+      const r = await a.done;
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toMatch(/instinct folder .* is a link or not a folder/);
+      // Nothing was written into the folder that was swapped away, nor into the one put in its place.
+      const found = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/v:ro`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        'find /v -name key -o -name sheet.json -o -name ".new.*"',
+      ]);
+      expect(found.status, found.stderr).toBe(0);
+      expect(found.stdout.trim(), 'files written after the swap').toBe('');
+    });
+
+    it('a leftover root-only folder stays frozen through the next run and is restored when it ends', {
+      timeout: 300_000,
+    }, async () => {
+      // The old script chowned the folder to 1001 as its first act, so it would never be seen root-only during the run.
+      const w = world('leftover2');
+      put(
+        w,
+        'instinct-key',
+        `${KEY}
+`,
+      );
+      const prep = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/vol`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        'mkdir -p /vol/instinct && chown 0:0 /vol/instinct && chmod 0700 /vol/instinct',
+      ]);
+      expect(prep.status, prep.stderr).toBe(0);
+      const a = deliverAsync(w, slowDocker(w, hookVolume()));
+      const seen = await watch(w, a);
+      const r = await a.done;
+      expect(r.status, r.stderr).toBe(0);
+      // At every copy the folder was root-only: the old script gave it to 1001 before doing anything else.
+      const stat = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/v:ro`,
+        '--entrypoint',
+        'cat',
+        KIT_IMAGE,
+        '/v/.cpstat',
+      ]);
+      expect(stat.status, stat.stderr).toBe(0);
+      const lines = stat.stdout.split(String.fromCharCode(10)).filter(Boolean);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const l of lines) expect(l).toMatch(/^0:0 2?700$/);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(listing(w).instinct).toBe('700 1001:1001');
+    });
+
+    it('exit 7 on a plain file at /vol/instinct leaves it alone (the trap never ran)', {
+      timeout: 300_000,
+    }, () => {
+      const w = world('exit7');
+      put(
+        w,
+        'instinct-key',
+        `${KEY}
+`,
+      );
+      const text = readFileSync(join(repoRoot, 'launcher', 'lib', 'sheet.sh'), 'utf8');
+      const script = /SHEET_DELIVER='(.*)'s*$/m.exec(text)?.[1] ?? '';
+      const prep = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/vol`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        'echo plain > /vol/instinct && chown 0:0 /vol/instinct',
+      ]);
+      expect(prep.status, prep.stderr).toBe(0);
+      const r = run([
+        'run',
+        '--rm',
+        '--network',
+        'none',
+        '--user',
+        '0:0',
+        '--cap-drop',
+        'ALL',
+        '--security-opt',
+        'no-new-privileges',
+        '--cap-add',
+        'CHOWN',
+        '--cap-add',
+        'FOWNER',
+        '--cap-add',
+        'DAC_OVERRIDE',
+        '-v',
+        `${w.volume}:/vol:rw`,
+        KIT_IMAGE,
+        'sh',
+        '-c',
+        script,
+      ]);
+      expect(r.status, r.stderr).toBe(7);
+      const after = run([
+        'run',
+        '--rm',
+        '--user',
+        '0:0',
+        '-v',
+        `${w.volume}:/v:ro`,
+        '--entrypoint',
+        'sh',
+        KIT_IMAGE,
+        '-c',
+        'cat /v/instinct; stat -c "%u:%g" /v/instinct',
+      ]);
+      expect(after.stdout.trim()).toBe(['plain', '0:0'].join(String.fromCharCode(10)));
+    });
+
+    it('every exit code after the folder is entered gives it back: 2 (sheet), 3 (roster), 5 (key), 6 (install)', {
       timeout: 300_000,
     }, () => {
       // The script is run directly with the helper's flags and a staged folder in a volume (the host check would stop a

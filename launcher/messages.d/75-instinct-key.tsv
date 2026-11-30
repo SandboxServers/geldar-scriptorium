@@ -9,3 +9,4 @@ ik_missing	GELDAR_INSTINCT is on for %s but the host has no instinct key, so any
 ik_removed	The instinct key was removed from this host. The next start or restart of each player deletes its copy in the supervisor volume; until then a running supervisor keeps using the key it already has.
 ik_remove_none	No instinct key is stored on this host. Nothing was changed.
 deliver_unsafe	The instinct folder in the supervisor volume of %s is a link or not a folder, so nothing was delivered or started. Ask the owner to inspect the volume.
+deliver_timeout	The delivery helper for %s ran out of time and was killed, so nothing was started. A killed helper can leave the instinct folder in its supervisor volume root-only: run start or restart again, which repairs it. Until then a running supervisor cannot read that folder, and one using the chatgpt or local harness with the sanity setting on can fail on every waking.
